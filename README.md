@@ -20,7 +20,9 @@ At most one digest an hour goes to the address in `data/mail_to`. `data/status.t
 3 miles of 02139) and fetches each new listing's page once, 3 seconds apart. Rules set on 2026-11-08:
 
 - **Kept**: road or hybrid bikes, medium or large frames, in working order, $130 or less, within 3 miles of 02139.
-- **Dropped**: a bicycle-type field other than road or hybrid/comfort; with no type set, "mountain", "BMX", "kids", "cruiser",
+- **Dropped**: a title naming a trainer, rack, helmet, bag, scooter, frame only, or another part or accessory; one shop's
+  multi-bike ads ("20 High End & Mid-level Bikes", "$49 & up"); a listing with no road or hybrid type field and no road or
+  hybrid word or model in its title; a title repeating a kept listing's title; a bicycle-type field other than road or hybrid/comfort; with no type set, "mountain", "BMX", "kids", "cruiser",
   "folding", and similar words in the title; electric assist; condition "salvage"; text such as "needs work", "for parts",
   "flat", "as is", or "broken"; single speed, fixed gear, fixie, or coaster brake (multiple gears required); frames under 52 cm, under 17 in, for riders under 5'7", or marked small.
 - **Ranked**: medium or large frames first, then a stated gear count, derailleur, or groupset, then lighter (a stated weight, else the frame material: carbon or titanium, then

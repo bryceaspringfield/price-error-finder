@@ -23,6 +23,9 @@ PAGE_GAP_S = 3                 # pause between two listing pages
 # Type is judged from each listing page, since Craigslist's bicycle_type filter drops every listing whose seller left the field blank
 # (2026-11-08: none of the listings within 3 mi passed it).
 TYPES_OK = ('road', 'hybrid/comfort')
+ROADISH_RX = re.compile(r'\b(road|hybrid|commuter|touring|city bike|fitness|cyclocross|gravel|\d{1,2}[- ]?speed|700 ?c|drop bars?|flat bar|fx ?\d|escape|sirrus|crosstrail|verza|cypress|dual sport|multitrack|cadent|allant|roam|volpe|allez|defy|domane|contend|cross ?check|varsity|le tour|peugeot|motobecane|centurion|nishiki|univega|miyata|bianchi|raleigh|fuji)\b', re.I)
+NOT_BIKE_RX = re.compile(r'\b(trainers?|racks?|helmets?|pack|bags?|scooter|hovertrax|massager|frame only|frameset|wheelset|wheels|tires?|tubes?|pump|lock|lights?|stand|saddle|seat|pedals|parts|trailers?|cylcles|kickstand|accessor\w*|shoes|jersey|car rack)\b', re.I)
+DEALER_RX = re.compile(r'\d{2,} (other |high end |mid-level )*bikes|these .{0,20}bikes|high end .{0,20}bikes|\$\d+ ?(&|and) ?up', re.I)  # one shop reposts a multi-bike ad under many titles
 OTHER_RX = re.compile(r'\b(cruiser|bmx|kids?|youth|child|folding|tandem|cargo|recumbent|trike|unicycle|fat ?bike)\b', re.I)
 SEARCH = ('https://sapi.craigslist.org/web/v8/postings/search/full?batch=4-0-360-0-0&cc=US&lang=en&searchPath=bia'
           '&postal=02139&search_distance=3&radius=3&max_price=%d' % MAX_PRICE)
@@ -135,7 +138,13 @@ def judge(b, url, attrs, body):
         return False, 'condition salvage', size, wt, note
     if attrs.get('electric assist', '') in ('pedal assist', 'throttle') or re.search(r'electric|e-?bike', b['title'], re.I):
         return False, 'electric', size, wt, note
+    if NOT_BIKE_RX.search(b['title']):
+        return False, 'not a bike', size, wt, note
+    if DEALER_RX.search(b['title']) or DEALER_RX.search(body[:400]):
+        return False, 'multi-bike ad', size, wt, note
     btype = attrs.get('bicycle type', '')
+    if not btype and not ROADISH_RX.search(b['title']):
+        return False, 'not shown road or hybrid', size, wt, note
     if btype and btype not in TYPES_OK:
         return False, 'type %s' % btype, size, wt, note
     if not btype and (MOUNTAIN_RX.search(b['title']) or OTHER_RX.search(b['title'])):
@@ -156,6 +165,8 @@ def ensure(con):
     con.execute('''CREATE TABLE IF NOT EXISTS bikes(id INTEGER PRIMARY KEY, url TEXT, title TEXT, price REAL, dist_mi REAL,
                    condition TEXT, size TEXT, weight_lb REAL, weight_note TEXT, keep INTEGER, reason TEXT, attrs TEXT,
                    first_seen REAL, mailed REAL)''')
+    if 'body' not in [r[1] for r in con.execute('PRAGMA table_info(bikes)')]:
+        con.execute('ALTER TABLE bikes ADD COLUMN body TEXT')
 
 
 def run(con, dry=False):
@@ -178,6 +189,9 @@ def run(con, dry=False):
             time.sleep(PAGE_GAP_S)
         url, attrs, body = page(b)
         keep, reason, size, wt, note = judge(b, url, attrs, body)
+        norm = re.sub(r'\W+', ' ', b['title'].lower()).strip()
+        if keep and any(re.sub(r'\W+', ' ', t.lower()).strip() == norm for (t,) in con.execute('SELECT title FROM bikes WHERE keep=1')):
+            keep, reason = False, 'repeat of a kept title'
         d = round(miles(HOME, (b['lat'], b['lon'])), 1)
         if dry and '--attrs' in sys.argv:
             print(attrs, '|', body[:300])
@@ -186,9 +200,9 @@ def run(con, dry=False):
                   attrs.get('condition', '?'), size, note, b['title'][:60], url))
             new += 1
             continue
-        con.execute('INSERT INTO bikes VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,NULL)',
+        con.execute('INSERT INTO bikes VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,?)',
                     (b['id'], url, b['title'], b['price'], d, attrs.get('condition', ''), size, wt, note, int(keep), reason,
-                     json.dumps(attrs), time.time()))
+                     json.dumps(attrs), time.time(), body))
         new += 1
     con.commit()
     return new, []
