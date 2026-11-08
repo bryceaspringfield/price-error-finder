@@ -1,0 +1,15 @@
+name	kind	url
+sd_price_error	retail	https://slickdeals.net/newsearch.php?q=price+error&searcharea=deals&searchin=first&rss=1
+sd_pricing_error	retail	https://slickdeals.net/newsearch.php?q=pricing+error&searcharea=deals&searchin=first&rss=1
+sd_glitch	retail	https://slickdeals.net/newsearch.php?q=glitch&searcharea=deals&searchin=first&rss=1
+sd_frontpage	retail	https://slickdeals.net/newsearch.php?mode=frontpage&searcharea=deals&searchin=first&rss=1
+sd_popular	retail	https://slickdeals.net/newsearch.php?mode=popdeals&searcharea=deals&searchin=first&rss=1
+doc	retail	https://www.doctorofcredit.com/feed/
+dansdeals	retail	https://www.dansdeals.com/feed/
+dealnews	retail	https://www.dealnews.com/?rss=1
+bensbargains	retail	https://bensbargains.com/rss/
+ccc_top_drops	retail	https://camelcamelcamel.com/top_drops/feed
+theflightdeal	travel	https://www.theflightdeal.com/feed/
+fly4free_errors	travel	https://www.fly4free.com/flight-deals/error-fares/feed/
+rd_error_search	retail	https://www.reddit.com/search.rss?q=%22price+error%22+OR+%22pricing+error%22+OR+%22price+mistake%22&sort=new
+rd_fare_search	travel	https://www.reddit.com/search.rss?q=%22error+fare%22+OR+%22mistake+fare%22&sort=new
