@@ -2,6 +2,7 @@
 data/
 Data/
 raw/
+input/
 output/
 outputs/
 logs/
@@ -55,5 +56,6 @@ __pycache__/
 *credential*
 *password*
 *cookies*
-!code/feeds.tsv
-site/items.json
+!10_deals/input/
+!10_deals/input/feeds.tsv
+99_overall/writeup/site/items.json

@@ -13,8 +13,8 @@ import time
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-DB = ROOT / 'data' / 'items.sqlite'
+ROOT = Path(__file__).resolve().parents[2]
+DB = ROOT / '10_deals' / 'output' / 'items.sqlite'
 UA = 'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0'
 HOME = (42.3647, -71.1042)     # 02139 centroid
 MAX_MI = 3.0

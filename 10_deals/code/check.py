@@ -21,11 +21,11 @@ from pathlib import Path
 
 import bikes
 
-ROOT = Path(__file__).resolve().parent.parent
-FEEDS = ROOT / 'code' / 'feeds.tsv'
-DB = ROOT / 'data' / 'items.sqlite'
-STATUS = ROOT / 'data' / 'status.txt'
-MAIL_TO = (ROOT / 'data' / 'mail_to').read_text().strip()  # the recipient lives outside the repository
+ROOT = Path(__file__).resolve().parents[2]
+FEEDS = ROOT / '10_deals' / 'input' / 'feeds.tsv'
+DB = ROOT / '10_deals' / 'output' / 'items.sqlite'
+STATUS = ROOT / '10_deals' / 'output' / 'status.txt'
+MAIL_TO = (ROOT / '00_common' / 'input' / 'mail_to').read_text().strip()  # the recipient lives outside the repository
 UA = 'linux:price-errors-digest:0.1 (personal hourly RSS reader)'
 DIGEST_HOUR = 8              # one digest a day, at the first hourly run at or after 08:00 ET
 MAX_AGE_H = 72               # items older than this at first sight are stored, never mailed

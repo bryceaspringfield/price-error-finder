@@ -1,9 +1,9 @@
 # Price errors
 
-An hourly Slurm job (`code/hourly.sbatch`, job name `prices_hourly`) reads 14 public feeds (`code/feeds.tsv`):
+An hourly Slurm job (`10_deals/code/hourly.sbatch`, job name `prices_hourly`) reads 14 public feeds (`10_deals/input/feeds.tsv`):
 Slickdeals searches for "price error", "pricing error", and "glitch", its front page and popular deals, Reddit searches for
 price errors and error fares, Doctor of Credit, DansDeals, dealnews, Ben's Bargains, camelcamelcamel's top drops, The Flight
-Deal, and Fly4free's error fares. `code/check.py` stores each item once in `data/items.sqlite` and scores it.
+Deal, and Fly4free's error fares. `10_deals/code/check.py` stores each item once in `10_deals/output/items.sqlite` and scores it.
 
 - **Discount**: from "% off", "was/reg./list/from $Y", "to $A from $B", or "$X savings"; an error fare with no reference price is
   set to 60%.
@@ -12,11 +12,11 @@ Deal, and Fly4free's error fares. `code/check.py` stores each item once in `data
 - **Alert**: an error keyword with discount x honor of at least 0.25 (or no discount found), or any discount of 70% or more, on an
   item under 72 hours old.
 
-One digest a day, at the first hourly run at or after 08:00 ET, goes to the address in `data/mail_to`. `data/status.txt` holds the last run's one-line status, and
-`logs/hourly.out` its log. To stop the job, `touch data/STOP`; `python3 code/check.py --probe` tests every feed.
+One digest a day, at the first hourly run at or after 08:00 ET, goes to the address in `00_common/input/mail_to`. `10_deals/output/status.txt` holds the last run's one-line status, and
+`logs/hourly.out` its log. To stop the job, `touch 10_deals/output/STOP`; `python3 10_deals/code/check.py --probe` tests every feed.
 ## Used bikes near 02139 (Craigslist, since 2026-11-08)
 
-`code/bikes.py` runs inside the same hourly job. It reads Craigslist's search API (Boston, all bicycles, $130 or less, within
+`10_deals/code/bikes.py` runs inside the same hourly job. It reads Craigslist's search API (Boston, all bicycles, $130 or less, within
 3 miles of 02139) and fetches each new listing's page once, 3 seconds apart. Rules set on 2026-11-08:
 
 - **Kept**: road or hybrid bikes, medium or large frames, in working order, $130 or less, within 3 miles of 02139.
@@ -33,8 +33,8 @@ The bikes go into the same daily digest. Facebook Marketplace stays manual: its 
 ## Public site
 
 https://bryceaspringfield.github.io/price-error-finder/ (repository `bryceaspringfield/price-error-finder`, public, data only).
-Each hourly run calls `code/export_site.py`, which writes `site/items.json` (every deal first seen in the last 14 days, with
-its category from `code/categories.py`, its price and usual price from `code/product.py`), keeps only posts naming one product
-or fare at one price (sales, roundups, promotions, and card or bank bonuses are left out), and pushes `site/` to that repository as one amended commit. The page filters in the
+Each hourly run calls `10_deals/code/export_site.py`, which writes `99_overall/writeup/site/items.json` (every deal first seen in the last 14 days, with
+its category from `10_deals/code/categories.py`, its price and usual price from `10_deals/code/product.py`), keeps only posts naming one product
+or fare at one price (sales, roundups, promotions, and card or bank bonuses are left out), and pushes `99_overall/writeup/site/` to that repository as one amended commit. The page filters in the
 browser by category (Electronics and Travel by default), price errors only, minimum discount, minimum honor chance, posting age,
 seller, and title words, and keeps each visitor's choices in the browser and the page address. The bikes stay out of the site.

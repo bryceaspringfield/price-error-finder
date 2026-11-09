@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the site's data file (site/items.json) from data/items.sqlite: every deal first seen in the last 14 days, with its
+"""Write the site's data file (99_overall/writeup/site/items.json) from 10_deals/output/items.sqlite: every deal first seen in the last 14 days, with its
 category, and publish the site folder to its GitHub repository when the data changed.
 
 Usage: export_site.py [--no-push]
@@ -16,10 +16,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from categories import NAMES, category  # noqa: E402
 from product import prices, single_product  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
-DB = ROOT / 'data' / 'items.sqlite'
-SITE = ROOT / 'site'
-REPO = ROOT / 'data' / 'site_repo'                       # the Pages repository's clone; data/ stays out of the code repository
+ROOT = Path(__file__).resolve().parents[2]
+DB = ROOT / '10_deals' / 'output' / 'items.sqlite'
+SITE = ROOT / '99_overall' / 'writeup' / 'site'
+REPO = ROOT / '99_overall' / 'output' / 'site_repo'                       # the Pages repository's clone; data/ stays out of the code repository
 REMOTE = 'https://github.com/bryceaspringfield/price-error-finder.git'  # public GitHub Pages site
 DAYS = 14
 
