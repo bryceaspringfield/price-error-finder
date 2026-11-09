@@ -3,7 +3,7 @@
 #SBATCH -c 1
 #SBATCH --mem=1G
 #SBATCH -t 20
-#SBATCH -o /home/baspring/projects/independent/price_errors/logs/hourly.out
+#SBATCH -o /home/baspring/projects/independent/price_errors/.temp/logs/hourly.out
 #SBATCH --open-mode=append
 # One check, then the next run queued an hour later; serial by design, since each run's digest gap reads the previous run's send time.
 D=/home/baspring/projects/independent/price_errors
