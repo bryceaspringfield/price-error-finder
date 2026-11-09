@@ -37,7 +37,7 @@ ALERT_DISCOUNT = 0.70        # a deal this deep alerts with no error keyword
 
 ERROR_RX = re.compile(r'price[ -]?(error|mistake|glitch)|pricing (error|mistake|glitch)|error[ -]?(fare|price|pricing)|'
                       r'mistake[ -]?(fare|price)|\bglitch\b', re.I)
-HONORED_RX = re.compile(r'\b(honou?red|shipped|delivered|confirmed shipping|got mine)\b', re.I)
+HONORED_RX = re.compile(r'\b(honou?red|(order|it|mine) (has )?shipped|delivered|confirmed shipping|got mine)\b', re.I)  # bare "shipped" means shipping included
 CANCEL_RX = re.compile(r'\b(cancel+ed|cancel+ation|dead|expired|fixed|no longer)\b', re.I)
 PCT_RX = re.compile(r'(?:(\d{2,3})\s?% (?:off|savings|discount)|(?:save|down|-)\s?(\d{2,3}(?:\.\d+)?)\s?%)', re.I)
 SAVE_RX = re.compile(r'\$(\d+(?:\.\d{1,2})?) (?:savings|off list|low)\b', re.I)  # dealnews: "That's a $39 savings"
@@ -152,8 +152,10 @@ def score(kind, title, summary, feed=''):
         if sav > 0:
             disc = sav / (pmin + sav)
     seller, honor = 'unknown', UNKNOWN_HONOR
-    for n, p, rx in SELLERS:
-        if rx.search(text):
+    # Retail posts try the store names first, and take airline or hotel only from the title, since summaries mention travel in passing.
+    order = SELLERS if kind == 'travel' else SELLERS[2:] + SELLERS[:2]
+    for n, p, rx in order:
+        if rx.search(title if (kind != 'travel' and n in ('airline', 'hotel')) else text):
             seller, honor = n, p
             break
     if kind == 'travel' and seller == 'unknown':
@@ -243,14 +245,14 @@ def main():
     if probe:
         return
     con = db()
-    if '--rescore' in sys.argv:  # recompute scores of every unmailed item after a rule change
-        rows = con.execute('SELECT link, feed, kind, title, summary, published, first_seen FROM items WHERE mailed IS NULL').fetchall()
+    if '--rescore' in sys.argv:  # recompute every item's scores after a rule change; a mailed item keeps its alert flag
+        rows = con.execute('SELECT link, feed, kind, title, summary, published, first_seen FROM items').fetchall()
         for link, feed, kind, title, summary, pub, fs in rows:
             disc, honor, seller, err = score(kind, title, summary, feed)
             if '/advertisement/' in link:
                 err, disc = False, None
             fresh = pub is None or fs - pub < MAX_AGE_H * 3600
-            con.execute('UPDATE items SET discount=?, honor=?, seller=?, error=?, alert=? WHERE link=?',
+            con.execute('UPDATE items SET discount=?, honor=?, seller=?, error=?, alert=CASE WHEN mailed IS NULL THEN ? ELSE alert END WHERE link=?',
                         (disc, honor, seller, int(err), int(fresh and alert_worthy(disc, honor, err)), link))
         con.commit()
     new = 0

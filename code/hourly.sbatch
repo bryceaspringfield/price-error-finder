@@ -9,6 +9,7 @@
 D=/home/baspring/projects/independent/price_errors
 echo "== $(date '+%F %T') job $SLURM_JOB_ID on $(hostname)"
 python3 "$D/code/check.py" "$@"
+PATH=$HOME/.local/bin:$PATH python3 "$D/code/export_site.py"  # republish the public site
 [ -e "$D/data/STOP" ] && { echo "STOP file present; no resubmit"; exit 0; }
 n=$(squeue -h -u "$USER" -n prices_hourly -t PD | wc -l)
 [ "$n" -eq 0 ] && bash /home/baspring/.claude/skills/efficiency/autosub.sh --parsable --begin=now+60minutes "$D/code/hourly.sbatch"

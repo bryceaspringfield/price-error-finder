@@ -56,3 +56,4 @@ __pycache__/
 *password*
 *cookies*
 !code/feeds.tsv
+site/items.json

@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Write the site's data file (site/items.json) from data/items.sqlite: every deal first seen in the last 14 days, with its
+category, and publish the site folder to its GitHub repository when the data changed.
+
+Usage: export_site.py [--no-push]
+"""
+import base64
+import json
+import sqlite3
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from categories import NAMES, category  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+DB = ROOT / 'data' / 'items.sqlite'
+SITE = ROOT / 'site'
+REPO = ROOT / 'data' / 'site_repo'                       # the Pages repository's clone; data/ stays out of the code repository
+REMOTE = 'https://github.com/bryceaspringfield/price-error-finder.git'  # public GitHub Pages site
+DAYS = 14
+
+
+def export():
+    con = sqlite3.connect(str(DB), timeout=60)
+    since = time.time() - DAYS * 86400
+    rows = con.execute('''SELECT link, feed, kind, title, published, first_seen, discount, honor, seller, error FROM items
+                          WHERE first_seen >= ? ORDER BY COALESCE(published, first_seen) DESC''', (since,)).fetchall()
+    items = []
+    for link, feed, kind, title, pub, seen, disc, honor, seller, err in rows:
+        items.append({'t': title[:220], 'u': link, 'f': feed, 'c': category(title, kind, feed), 'd': None if disc is None else round(disc, 3),
+                      'h': round(honor, 2), 's': seller, 'e': int(err), 'p': int(pub or seen)})
+    data = {'built': int(time.time()), 'days': DAYS, 'categories': NAMES, 'items': items}
+    (SITE / 'items.json').write_text(json.dumps(data, separators=(',', ':')))
+    return len(items)
+
+
+def git(*args, check=True):
+    tok = subprocess.run(['gh', 'auth', 'token'], stdout=subprocess.PIPE, universal_newlines=True, check=True).stdout.strip()
+    hdr = 'http.extraHeader=Authorization: Basic ' + base64.b64encode(('x-access-token:' + tok).encode()).decode()
+    return subprocess.run(['git', '-c', hdr, '-C', str(REPO)] + list(args), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          universal_newlines=True, check=check)
+
+
+def publish():
+    if not (REPO / '.git').exists():
+        REPO.mkdir(parents=True, exist_ok=True)
+        subprocess.run(['git', 'init', '-q', '-b', 'main', str(REPO)], check=True)
+        git('remote', 'add', 'origin', REMOTE)
+        git('config', 'user.name', 'bryceaspringfield')
+        git('config', 'user.email', 'bryceaspringfield@users.noreply.github.com')
+    for f in ('index.html', 'app.js', 'items.json'):
+        (REPO / f).write_bytes((SITE / f).read_bytes())
+    (REPO / '.nojekyll').write_text('')
+    git('add', '-A')
+    if not git('status', '--porcelain').stdout.strip():
+        return 'unchanged'
+    amend = ['--amend'] if git('rev-parse', '-q', '--verify', 'HEAD', check=False).returncode == 0 else []
+    git('commit', '-q', *amend, '-m', 'Data as of %s' % time.strftime('%Y-%m-%d %H:%M'))
+    r = git('push', '-q', '-f', 'origin', 'main', check=False)  # one amended commit, so hourly data files never pile up in history
+    return 'pushed' if r.returncode == 0 else 'push failed: ' + r.stderr.strip()[-200:]
+
+
+if __name__ == '__main__':
+    n = export()
+    print('items', n, publish() if '--no-push' not in sys.argv else 'not pushed')
