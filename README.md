@@ -19,14 +19,25 @@ One digest a day, at the first hourly run at or after 08:00 ET, goes to the addr
 `10_deals/code/bikes.py` runs inside the same hourly job. It reads Craigslist's search API (Boston, all bicycles, $130 or less, within
 3 miles of 02139) and fetches each new listing's page once, 3 seconds apart. Rules set on 2026-11-08:
 
-- **Kept**: road or hybrid bikes, medium or large frames, in working order, $130 or less, within 3 miles of 02139.
+- **Kept**: road or hybrid bikes sized for a 5'9" (175 cm) rider (Bryce, 2026-11-09), in working order, $130 or less, within 3 miles of 02139.
 - **Dropped**: a title naming a trainer, rack, helmet, bag, scooter, frame only, or another part or accessory; one shop's
   multi-bike ads ("20 High End & Mid-level Bikes", "$49 & up"); a listing with no road or hybrid type field and no road or
   hybrid word or model in its title; a title repeating a kept listing's title; a bicycle-type field other than road or hybrid/comfort; with no type set, "mountain", "BMX", "kids", "cruiser",
   "folding", and similar words in the title; electric assist; condition "salvage"; text such as "needs work", "for parts",
-  "flat", "as is", or "broken"; single speed, fixed gear, fixie, or coaster brake (multiple gears required); frames under 52 cm, under 17 in, for riders under 5'7", or marked small.
-- **Ranked**: medium or large frames first, then a stated gear count, derailleur, or groupset, then lighter (a stated weight, else the frame material: carbon or titanium, then
-  aluminum, then chromoly, then steel, then hi-ten steel), then cheaper. A listing with no stated size is kept, below the sized ones.
+  "flat", "as is", "broken", "dry rot", or "damaged"; single speed, fixed gear, fixie, or coaster brake (multiple gears required); frames too small or too large for 5'9" (outside the near-fit bands below); wheels of 24" or smaller.
+- **Fit for 5'9"**: the seller's frame-size field first, then a size word in the title, then the description.
+
+  | Size stated as | Fits | Near fit (kept, ranked lower) |
+  |---|---|---|
+  | Road frame, cm | 53 to 57 | 52, 58 |
+  | Hybrid seat tube, cm | 46 to 50 | 44, 45, 51 |
+  | Frame, inches | 17 to 20 | 16, 21 |
+  | Letter | M, M/L | S/M, L |
+  | Rider height | 5'7" to 5'11" | 5'5", 5'6", 6'0" |
+
+- **Ranked**: fitting frames first, then near fits, then unstated sizes; then 700c or 29" wheels, then 27" or 650b, then 26"
+  or unstated; then a stated gear count, derailleur, or groupset, then lighter (a stated weight, else the frame material: carbon or titanium, then
+  aluminum, then chromoly, then steel, then hi-ten steel), then cheaper. A listing with no stated size is kept, below the near fits.
 
 The bikes go into the same daily digest. Facebook Marketplace stays manual: its "Notify me" alert in the app, if turned on in the app.
 

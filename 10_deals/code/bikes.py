@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Craigslist Boston: used road and hybrid bikes, $130 or less, within 3 miles of 02139, medium or large, working.
+"""Craigslist Boston: used road and hybrid bikes, $130 or less, within 3 miles of 02139, working, sized for a 5'9" rider.
+
+Fit (Bryce, 2026-11-09: "focus on heights and wheel sizes good for a 5'9 man"): each listing gets a fit grade from its stated
+frame size or rider height (fit, near, small, large, or unknown; FIT below), and a wheel grade (700c or 29" first, 27" and 650b
+next, 26" last; 24" and smaller dropped as kids' sizes). Small and large frames are dropped, and the digest lists fit before near
+before unknown, then the better wheel, then the lighter bike.
 
 Called by check.py each hour; `python3 bikes.py --dry` prints each new listing's parse and verdict and stores nothing.
 """
@@ -32,8 +37,19 @@ SEARCH = ('https://sapi.craigslist.org/web/v8/postings/search/full?batch=4-0-360
 
 BROKEN_RX = re.compile(r'needs? (some |a little |minor )?(work|repair|tlc|tune|fix|new|brake|tire|tube|chain|cable|adjust)|'
                        r'for parts|parts only|not (working|rideable|ridable)|doesn.?t (work|shift|brake)|'
-                       r'\bflat\b|\bproject\b|\bas[- ]is\b|\bbroken\b|\bseized\b|\brusted\b|\bbent\b|missing', re.I)
+                       r'dry[- ]?rot|damaged|\bflat\b|\bproject\b|\bas[- ]is\b|\bbroken\b|\bseized\b|\brusted\b|\bbent\b|missing', re.I)
 SMALL_RX = re.compile(r'\b(xx?s|x-?small|extra small|small|kids?|youth|child|women.?s small|petite)\b|\b(12|14|16|20|24)(\"|\s?in(ch)?)\s?(wheel|tire)', re.I)
+RIDER_IN = 69                  # 5'9", 175 cm
+# Fit bands for a 5'9" rider (standard size charts: road 54-56 cm, hybrid seat tube 17-20 in or about 46-50 cm, letter M or M/L;
+# 5'9" sits between Trek FX's 17.5" and 20" frames).
+# Each band: (good low, good high, near low, near high); outside the near band the frame is small or large.
+FIT = {'road_cm': (53, 57, 52, 58), 'hybrid_cm': (46, 50, 44, 51), 'in': (17, 20, 16, 21), 'height_in': (67, 71, 65, 72)}
+LETTER_FIT = [(r'\b(xx?l|x-?large|extra large)\b', 'large'), (r'\bsmall\s*[-/]\s*med', 'near'), (r'\b(m/l|medium|med|\bm\b)\b', 'fit'),
+              (r'\b(s/m|large|\bl\b)\b', 'near'), (r'\b(xx?s|x-?small|extra small|small|\bs\b)\b', 'small')]
+WHEEL_RX = re.compile(r'\b(700 ?c|29(?:er|\s?(?:"|in(?:ch)?|\'\'))|27(?:\.5)?\s?(?:"|in(?:ch)?|\'\')|650 ?b|622|630|584|559|26\s?(?:"|in(?:ch)?|\'\')|'
+                      r'(?:12|14|16|18|20|24)\s?(?:"|in(?:ch)?|\'\')\s?(?:wheels?|tires?|bike))', re.I)
+WHEEL_RANK = {'700c': 0, '27': 1, '650b': 1, '26': 2, 'unknown': 2, 'kids': 9}
+FIT_RANK = {'fit': 0, 'ok': 0, 'near': 1, 'unknown': 2}
 MOUNTAIN_RX = re.compile(r'\b(mountain|mtb|full suspension|downhill|bmx)\b', re.I)
 CM_RX = re.compile(r'\b(4[4-9]|5\d|6[0-6])\s?cm\b', re.I)
 IN_RX = re.compile(r'\b(1[3-9]|2[0-5])(?:\.5)?\s?(?:"|in\b|inch)', re.I)
@@ -92,25 +108,77 @@ def page(b):
     return None, {}, ''
 
 
-def size_class(text, attrs):
-    """'ok' (medium or large), 'small', or 'unknown'."""
-    s = ' '.join(v for k, v in attrs.items() if 'size' in k) + ' ' + text
-    if SMALL_RX.search(attrs.get('frame size', '') + ' ' + attrs.get('bicycle frame size', '')):
-        return 'small'
+def band(v, key):
+    lo, hi, nlo, nhi = FIT[key]
+    return 'fit' if lo <= v <= hi else 'near' if nlo <= v <= nhi else 'small' if v < nlo else 'large'
+
+
+INCH_RX = re.compile(r'\b([89]|1\d|2[0-5])(?:\.\d+)?\s?(?:"|in\b|inch(?:es)?)', re.I)
+TEXT_LETTER_RX = re.compile(r'\b(xx?l|x-?large|m/l|s/m|medium|large|small|xx?s|[sml])\s+(?:frame|size)\b|'
+                            r'\b(?:frame|size)\s*(?:is\s*)?:?\s*(xx?l|x-?large|m/l|s/m|medium|large|small|xx?s|[sml])\b', re.I)
+
+
+def letter(w):
+    for rx, grade in LETTER_FIT:
+        if re.search(rx, w, re.I):
+            return grade
+    return None
+
+
+def measured(s, hybrid):
+    """The fit read from a frame size in cm, a stated rider height, or a frame size in inches; None when s states none."""
     m = CM_RX.search(s)
     if m:
-        return 'ok' if int(m.group(1)) >= 52 else 'small'
+        v = int(m.group(1))
+        return band(v, 'hybrid_cm' if hybrid and v <= 52 else 'road_cm')
     m = HEIGHT_RX.search(s)
     if m:
-        return 'ok' if int(m.group(1)) * 12 + int(m.group(2)) >= 67 else 'small'
-    m = IN_RX.search(s)
-    if m and int(m.group(1)) < 26:
-        return 'ok' if int(m.group(1)) >= 17 else 'small'
-    if LETTER_RX.search(s):
-        return 'ok'
-    if SMALL_RX.search(s):
+        return band(int(m.group(1)) * 12 + int(m.group(2)), 'height_in')
+    for m in INCH_RX.finditer(s):
+        if not re.match(r'\s*(wheels?|tires?|rims?)', s[m.end():m.end() + 12], re.I):
+            return band(float(m.group(0).split('"')[0].split('i')[0].strip()), 'in')
+    return None
+
+
+def size_class(text, attrs, title=''):
+    """Fit for a 5'9" rider: 'fit', 'near', 'small', 'large', or 'unknown'.
+
+    The seller's frame-size field comes first (cm, rider height, inches, then a letter), then the title and description, where a
+    letter counts only beside "frame" or "size" ("medium frame", "size L"), since "small scratches" is no size."""
+    norm = lambda x: re.sub(r'[\u201c\u201d\u2033]|\'\'', '"', x)
+    field = norm(' '.join(v for k, v in attrs.items() if 'frame size' in k))
+    text = norm(text)
+    hybrid = attrs.get('bicycle type', '') == 'hybrid/comfort' or re.search(r'hybrid|flat bar|comfort|fx ?\d|sirrus|escape', text, re.I)
+    g = measured(field, hybrid) or letter(field) or measured(text, hybrid)
+    if g:
+        return g
+    m = re.search(r'\b(x-?large|xl|m/l|s/m|medium|large|small)\b', norm(title), re.I)  # a size word in the title is the size
+    if m:
+        return letter(m.group(1).lower()) or 'unknown'
+    m = TEXT_LETTER_RX.search(text)
+    if m:
+        return letter((m.group(1) or m.group(2)).lower()) or 'unknown'
+    if re.search(r'\b(kids?|youth|child)\b', text, re.I):
         return 'small'
     return 'unknown'
+
+
+def wheel_class(text, attrs):
+    """'700c' (also 29" and 622 mm), '27' (630 mm), '650b' (also 27.5" and 584 mm), '26', 'kids' (24" and smaller), or 'unknown'."""
+    s = attrs.get('wheel size', '') + ' ' + attrs.get('bicycle wheel size', '') + ' ' + text
+    m = WHEEL_RX.search(s)
+    if not m:
+        return 'unknown'
+    w = m.group(1).lower().replace(' ', '')
+    if w.startswith(('700', '29', '622')):
+        return '700c'
+    if w.startswith(('27.5', '650', '584')):
+        return '650b'
+    if w.startswith(('27', '630')):
+        return '27'
+    if w.startswith(('26', '559')):
+        return '26'
+    return 'kids'
 
 
 def lightness(text, attrs):
@@ -125,10 +193,12 @@ def lightness(text, attrs):
 
 
 def judge(b, url, attrs, body):
-    """Return (keep, reason, size, weight_lb, weight_note)."""
+    """Return (keep, reason, size, weight_lb, weight_note); the note also names the wheel size."""
     text = b['title'] + ' ' + body
-    size = size_class(text, attrs)
+    size = size_class(text, attrs, b['title'])
     wt, note = lightness(text, attrs)
+    wheel = wheel_class(text, attrs)
+    note = 'wheel %s, %s' % (wheel, note)
     cond = attrs.get('condition', '')
     if url is None:
         return False, 'listing page unavailable', size, wt, note
@@ -156,8 +226,10 @@ def judge(b, url, attrs, body):
     m = BROKEN_RX.search(text)
     if m:
         return False, 'repair: %s' % m.group(0), size, wt, note
-    if size == 'small':
-        return False, 'small frame', size, wt, note
+    if size in ('small', 'large'):
+        return False, '%s frame for 5\'9"' % size, size, wt, note
+    if wheel == 'kids':
+        return False, 'kids wheel size', size, wt, note
     return True, 'ok', size, wt, note
 
 
@@ -211,14 +283,18 @@ def run(con, dry=False):
 def pending(con):
     ensure(con)
     return con.execute('''SELECT id, url, title, price, dist_mi, condition, size, weight_note FROM bikes WHERE keep=1 AND mailed IS NULL
-                          ORDER BY (size='ok') DESC, (weight_note NOT LIKE '%gears not stated%') DESC, weight_lb, price LIMIT 60''').fetchall()
+                          ORDER BY CASE WHEN size IN ('fit', 'ok') THEN 0 WHEN size='near' THEN 1 ELSE 2 END,
+                                   CASE WHEN weight_note LIKE 'wheel 700c%' THEN 0 WHEN weight_note LIKE 'wheel 27,%'
+                                        OR weight_note LIKE 'wheel 650b%' THEN 1 ELSE 2 END,
+                                   (weight_note NOT LIKE '%gears not stated%') DESC, weight_lb, price LIMIT 60''').fetchall()
 
 
 def digest_lines(rows):
-    out = ['', 'Used road and hybrid bikes, $130 or less, within 3 miles of 02139 (Craigslist), lightest first:']
+    out = ['', 'Used road and hybrid bikes, $130 or less, within 3 miles of 02139 (Craigslist), for a 5\'9" rider: '
+           'fitting frames first, then near fits, then unstated sizes; 700c wheels first; lightest first:']
     for _id, url, title, price, d, cond, size, note in rows:
         out.append('- [$%d, %.1f mi, condition %s, size %s, %s] %s\n  %s' % (price, d, cond or 'not stated',
-                   'medium/large' if size == 'ok' else 'not stated', note, title, url))
+                   {'fit': 'fits 5\'9"', 'ok': 'medium/large', 'near': 'near fit'}.get(size, 'not stated'), note, title, url))
     return out
 
 
