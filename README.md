@@ -38,3 +38,13 @@ its category from `10_deals/code/categories.py`, its price and usual price from 
 or fare at one price (sales, roundups, promotions, and card or bank bonuses are left out), and pushes `99_overall/writeup/site/` to that repository as one amended commit. The page filters in the
 browser by category (Electronics and Travel by default), price errors only, minimum discount, minimum honor chance, posting age,
 seller, and title words, and keeps each visitor's choices in the browser and the page address. The bikes stay out of the site.
+
+- **Deal links** (`10_deals/code/links.py`, since 2026-11-09): the title links to the store when the post links to one. Ben's Bargains and
+  Doctor of Credit posts give the store link directly; camelcamelcamel's product ID is the Amazon product ID; Slickdeals and dealnews
+  posts give their own outbound link, which forwards a visitor's browser to the store (Slickdeals answers automated clients with a
+  Cloudflare check, so the cluster leaves that redirect unresolved). Affiliate and tracking parameters are removed. DansDeals, Reddit, and
+  fare posts link to the post. The Source column links to the post.
+- **Usual price**: the title's regular, list, or earlier price, else the body's pre-coupon price ("for $17.99 - $9 off"), earlier
+  selling price ("was selling for $57.99"), list price, or saving ("a $14 low" adds $14 to the price); a stated percentage off gives the
+  implied price. The page hides deals with no discount found unless the visitor ticks the box, and filters by a price range.
+- **Hourly updates**: each run queues the next run before doing its work, so a failed or timed-out run leaves the schedule going.

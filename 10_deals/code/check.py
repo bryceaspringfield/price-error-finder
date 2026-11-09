@@ -6,6 +6,7 @@ Usage: check.py [--probe] [--no-mail]
   --no-mail  store and score, print the digest to stdout instead of mailing it
 """
 import concurrent.futures as cf
+import os
 import email.utils
 import html
 import re
@@ -20,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import bikes
+import links
 
 ROOT = Path(__file__).resolve().parents[2]
 FEEDS = ROOT / '10_deals' / 'input' / 'feeds.tsv'
@@ -30,6 +32,8 @@ UA = 'linux:price-errors-digest:0.1 (personal hourly RSS reader)'
 DIGEST_HOUR = 8              # one digest a day, at the first hourly run at or after 08:00 ET
 MAX_AGE_H = 72               # items older than this at first sight are stored, never mailed
 MAX_ITEMS = 60               # rows in one digest
+MAX_RESOLVE = int(os.environ.get('PE_MAX_RESOLVE', 60))  # store-link lookups a run, 3 s apart, within the job's time limit
+RELINK_DAYS = 14             # items still in a feed and first seen this recently get their store link looked up
 HOST_GAP_S = 3               # pause between two feeds of one host
 HOST_GAP = {'www.reddit.com': 30}  # 2026-11-08: Reddit answered 429 to a second feed 3 s after the first
 ALERT_SCORE = 0.25           # discount x honor probability needed to alert
@@ -104,7 +108,7 @@ def parse_date(s):
 
 
 def parse_feed(body):
-    """Return (link, title, summary, published_ts) for each RSS item or Atom entry."""
+    """Return (link, title, summary, published_ts, raw_summary_html) for each RSS item or Atom entry."""
     root = ET.fromstring(body)
     out = []
     for it in root.iter():
@@ -116,11 +120,12 @@ def parse_feed(body):
             t = ch.tag.rsplit('}', 1)[-1]
             if t == 'link' and ch.get('href'):
                 f.setdefault('link', ch.get('href'))
-            elif t in ('link', 'title', 'description', 'summary', 'content', 'encoded', 'pubDate', 'updated', 'published'):
+            elif t in ('link', 'title', 'description', 'summary', 'content', 'encoded', 'pubDate', 'updated', 'published', 'guid', 'id'):
                 f.setdefault(t, (ch.text or '').strip())
         summary = f.get('description') or f.get('summary') or f.get('content') or f.get('encoded') or ''
         out.append((f.get('link', ''), strip_tags(f.get('title', '')), strip_tags(summary)[:2000],
-                    parse_date(f.get('pubDate') or f.get('published') or f.get('updated'))))
+                    parse_date(f.get('pubDate') or f.get('published') or f.get('updated')),
+                    (f.get('encoded') or summary) + ' <guid>%s</guid>' % (f.get('guid') or f.get('id') or '')))
     return out
 
 
@@ -211,6 +216,8 @@ def db():
         published REAL, first_seen REAL, discount REAL, honor REAL, seller TEXT, error INTEGER, alert INTEGER, mailed REAL);
       CREATE TABLE IF NOT EXISTS runs(ts REAL, feeds_ok INTEGER, feeds_failed TEXT, new_items INTEGER, mailed INTEGER);
       CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);''')
+    if 'deal' not in [r[1] for r in con.execute('PRAGMA table_info(items)')]:
+        con.execute('ALTER TABLE items ADD COLUMN deal TEXT')  # the store page; '' once looked up without a result
     return con
 
 
@@ -259,18 +266,29 @@ def main():
                         (disc, honor, seller, int(err), int(fresh and alert_worthy(disc, honor, err)), link))
         con.commit()
     new = 0
-    for f, (link, title, summary, pub) in parsed:
+    for f, (link, title, summary, pub, raw) in parsed:
         if not link or con.execute('SELECT 1 FROM items WHERE link=?', (link,)).fetchone():
             continue
         disc, honor, seller, err = score(f['kind'], title, summary, f['name'])
         if '/advertisement/' in link:
             err, disc = False, None
         fresh = pub is None or t - pub < MAX_AGE_H * 3600
-        con.execute('INSERT INTO items VALUES(?,?,?,?,?,?,?,?,?,?,?,?,NULL)',
+        con.execute('INSERT INTO items VALUES(?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL)',
                     (link, f['name'], f['kind'], title, summary, pub, t, disc, honor, seller, int(err),
                      int(fresh and alert_worthy(disc, honor, err))))
         new += 1
     con.commit()
+    # Store links, looked up one after another: nearly every lookup goes to slickdeals.net, whose per-address rate sets the pace.
+    looked = 0
+    for f, (link, title, summary, pub, raw) in parsed:
+        if looked >= MAX_RESOLVE:
+            break
+        row = con.execute('SELECT deal, first_seen FROM items WHERE link=?', (link,)).fetchone()
+        if not row or row[0] is not None or row[1] < t - RELINK_DAYS * 86400 or not links.candidate(f['name'], raw, link):
+            continue
+        looked += 1
+        con.execute('UPDATE items SET deal=? WHERE link=?', (links.store_url(f['name'], raw, link) or '', link))
+        con.commit()
     bnew, bfail = bikes.run(con)
     failed.extend(bfail)
     bpend = bikes.pending(con)

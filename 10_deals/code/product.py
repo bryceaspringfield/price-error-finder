@@ -17,12 +17,21 @@ MULTI_RX = re.compile(r'\bup to \d+ ?%|\bsale\b|\bdeals\b|& more|and more|\bsite
                       r'\bbuy \d+,? get\b|\bvarious (styles|items|brands)\b|\bbrands\b|\bstores?\b', re.I)
 
 
+# Usual prices stated in a post's body: a pre-coupon price, an earlier selling price, or a list price.
+BODY_USUAL_RX = re.compile(r'(?:for|at|is) ' + MONEY + r' ?(?:after [^-=]{0,40})?(?:-|minus) ?(?:\$[\d.]+|\d+ ?%) off'
+                           r'|(?:was|were|been) (?:selling|priced|listed) (?:for|at) ?' + MONEY + r'|'
+                           r'(?:regularly|normally|usually|typically|originally|list price|list|msrp|retail price|retails for|compare at|reg\.?)'
+                           r':? ?(?:sells for |priced at |for |at )?' + MONEY, re.I)
+BODY_SAVING_RX = re.compile(r"(?:that's|it's|is|also) (?:also )?an? " + MONEY + r" (?:low|drop|savings)|" + MONEY +
+                            r" under (?:our|the|its)|\bsave " + MONEY + r"(?! on| when| with| off orders)", re.I)
+
+
 def money(s):
     return float(s.replace(',', ''))
 
 
-def prices(title):
-    """The deal's price and the usual price stated in the title, either None."""
+def prices(title, summary=''):
+    """The deal's price, read from the title, and the usual price stated in the title or else the post's body, either None."""
     tf = TOFROM_RX.search(title)
     if tf:
         return money(tf.group(1)), money(tf.group(2))
@@ -38,6 +47,15 @@ def prices(title):
         if c:
             price = int(c.group(1)) / 100
     u = money(usual.group(1)) if usual else None
+    body = (summary or '')[:800]
+    if u is None and price is not None and body:
+        m = BODY_USUAL_RX.search(body)
+        if m:
+            u = money(next(g for g in m.groups() if g))
+        else:
+            m = BODY_SAVING_RX.search(body)
+            if m:
+                u = round(price + money(next(g for g in m.groups() if g)), 2)
     if price is not None and u is not None and u <= price:
         u = None
     return price, u

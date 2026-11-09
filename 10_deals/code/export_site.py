@@ -27,17 +27,19 @@ DAYS = 14
 def export():
     con = sqlite3.connect(str(DB), timeout=60)
     since = time.time() - DAYS * 86400
-    rows = con.execute('''SELECT link, feed, kind, title, published, first_seen, discount, honor, seller, error FROM items
+    rows = con.execute('''SELECT link, feed, kind, title, summary, published, first_seen, discount, honor, seller, error, deal FROM items
                           WHERE first_seen >= ? ORDER BY COALESCE(published, first_seen) DESC''', (since,)).fetchall()
     items, dropped = [], 0
-    for link, feed, kind, title, pub, seen, disc, honor, seller, err in rows:
-        price, usual = prices(title)
+    for link, feed, kind, title, summary, pub, seen, disc, honor, seller, err, deal in rows:
+        price, usual = prices(title, summary)
         if not single_product(title, price):
             dropped += 1  # the site lists single products with a price; sales, roundups, and promotions stay out
             continue
-        if usual and disc is None:
-            disc = 1 - price / usual
-        items.append({'t': title[:220], 'u': link, 'f': feed, 'c': category(title, kind, feed), 'pr': price, 'was': usual,
+        if usual:
+            disc = 1 - price / usual          # the post's own two prices decide the discount when both are stated
+        elif disc is not None and 0 < disc < 1:
+            usual = round(price / (1 - disc), 2)  # a stated percentage off gives the usual price
+        items.append({'t': title[:220], 'u': deal or link, 'src': link, 'f': feed, 'c': category(title, kind, feed), 'pr': price, 'was': usual,
                       'd': None if disc is None else round(disc, 3),
                       'h': round(honor, 2), 's': seller, 'e': int(err), 'p': int(pub or seen)})
     data = {'built': int(time.time()), 'days': DAYS, 'categories': NAMES, 'items': items}
