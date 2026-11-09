@@ -60,6 +60,7 @@
   <table>
     <thead><tr>
       <th data-k="p">Posted (ET)</th><th data-k="t">Deal</th><th data-k="c">Category</th>
+      <th class="n" data-k="pr">Price</th><th class="n" data-k="was">Usual price</th>
       <th class="n" data-k="d">Discount</th><th class="n" data-k="h">Honor chance</th><th class="n" data-k="score">Score</th>
       <th data-k="s">Seller</th><th data-k="f">Source</th>
     </tr></thead>
@@ -67,6 +68,7 @@
   </table>
   <details><summary>How the columns are computed</summary>
     <ul>
+      <li><b>Price</b>: the price in the post's title (for a fare, the lowest fare listed). <b>Usual price</b>: the regular, list, or earlier price the title states, blank when it states none. Only posts naming one product (an item or a fare) at one price are listed; store-wide sales, roundups, promotions, and card or bank bonuses are left out.</li>
       <li><b>Discount</b>: from the post's own numbers ("40% off", "was $299", "to $81 from $88", "a $39 savings"). An error fare with no usual fare stated is set to 60%. A blank means the post states no usual price.</li>
       <li><b>Honor chance</b>: a starting estimate by seller (airline 55%, Costco 50%, eBay 40%, Amazon 30%, hotel 30%, Best Buy 20%, other 30%), plus 30 points when the post reports orders shipped or honored and minus 20 when it reports cancellations.</li>
       <li><b>Score</b>: discount times honor chance, with a blank discount counted as 50%.</li>

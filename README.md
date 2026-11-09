@@ -34,6 +34,7 @@ The bikes go into the same daily digest. Facebook Marketplace stays manual: its 
 
 https://bryceaspringfield.github.io/price-error-finder/ (repository `bryceaspringfield/price-error-finder`, public, data only).
 Each hourly run calls `code/export_site.py`, which writes `site/items.json` (every deal first seen in the last 14 days, with
-its category from `code/categories.py`) and pushes `site/` to that repository as one amended commit. The page filters in the
+its category from `code/categories.py`, its price and usual price from `code/product.py`), keeps only posts naming one product
+or fare at one price (sales, roundups, promotions, and card or bank bonuses are left out), and pushes `site/` to that repository as one amended commit. The page filters in the
 browser by category (Electronics and Travel by default), price errors only, minimum discount, minimum honor chance, posting age,
 seller, and title words, and keeps each visitor's choices in the browser and the page address. The bikes stay out of the site.

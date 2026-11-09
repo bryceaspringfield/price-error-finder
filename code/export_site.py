@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from categories import NAMES, category  # noqa: E402
+from product import prices, single_product  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DB = ROOT / 'data' / 'items.sqlite'
@@ -28,13 +29,20 @@ def export():
     since = time.time() - DAYS * 86400
     rows = con.execute('''SELECT link, feed, kind, title, published, first_seen, discount, honor, seller, error FROM items
                           WHERE first_seen >= ? ORDER BY COALESCE(published, first_seen) DESC''', (since,)).fetchall()
-    items = []
+    items, dropped = [], 0
     for link, feed, kind, title, pub, seen, disc, honor, seller, err in rows:
-        items.append({'t': title[:220], 'u': link, 'f': feed, 'c': category(title, kind, feed), 'd': None if disc is None else round(disc, 3),
+        price, usual = prices(title)
+        if not single_product(title, price):
+            dropped += 1  # the site lists single products with a price; sales, roundups, and promotions stay out
+            continue
+        if usual and disc is None:
+            disc = 1 - price / usual
+        items.append({'t': title[:220], 'u': link, 'f': feed, 'c': category(title, kind, feed), 'pr': price, 'was': usual,
+                      'd': None if disc is None else round(disc, 3),
                       'h': round(honor, 2), 's': seller, 'e': int(err), 'p': int(pub or seen)})
     data = {'built': int(time.time()), 'days': DAYS, 'categories': NAMES, 'items': items}
     (SITE / 'items.json').write_text(json.dumps(data, separators=(',', ':')))
-    return len(items)
+    return '%d single products (%d posts without one product and price left out)' % (len(items), dropped)
 
 
 def git(*args, check=True):

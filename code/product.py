@@ -1,0 +1,48 @@
+"""Read a deal post's own price and usual price, and tell a single-product post from a sale, roundup, or promotion."""
+import re
+
+MONEY = r'\$\s?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)'
+PRICE_RX = re.compile(MONEY)
+CENTS_RX = re.compile(r'\b(\d{1,2}) cents\b', re.I)
+TOFROM_RX = re.compile(r'to ' + MONEY + r' from ' + MONEY, re.I)
+# A price right after one of these words is a usual price, a coupon amount, or a spending threshold, never the deal's price.
+NOT_PRICE_BEFORE = re.compile(r'(was|reg\.?|regular(ly)?|list|msrp|retail|orig\w*|from|save|saving|off|spend|get|over|'
+                              r'on|orders?|of|extra|plus|\+|cash|credit|reward|bonus)\s*:?\s*$', re.I)
+USUAL_RX = re.compile(r'(?:was|reg\.?|regular(?:ly)?|list|msrp|retail|orig(?:inal(?:ly)?)?|typically|usually|normally)\s*'
+                      r'(?:price)?\s*:?\s*' + MONEY, re.I)
+MULTI_RX = re.compile(r'\bup to \d+ ?%|\bsale\b|\bdeals\b|& more|and more|\bsitewide\b|\bstorewide\b|\beverything\b|\bselect\b|'
+                      r'\bsavings event\b|\bevent\b|\bclearance\b|\bbunch\b|\broundup\b|\bcollection\b|\bpromo\b|\bcoupons?\b|'
+                      r'\bcodes?\b|\bgift cards?\b|\bcredit card\b|\bcheck(ing)? account\b|\bbonus\b|\bcash ?back\b|\bpoints\b|'
+                      r'\bmiles\b|\btransfer\b|\bmembership\b|\bsubscription\b|% off (orders|your|all|purchase)|\bspend \$|'
+                      r'\bbuy \d+,? get\b|\bvarious (styles|items|brands)\b|\bbrands\b|\bstores?\b', re.I)
+
+
+def money(s):
+    return float(s.replace(',', ''))
+
+
+def prices(title):
+    """The deal's price and the usual price stated in the title, either None."""
+    tf = TOFROM_RX.search(title)
+    if tf:
+        return money(tf.group(1)), money(tf.group(2))
+    usual = USUAL_RX.search(title)
+    price = None
+    for m in PRICE_RX.finditer(title):
+        if NOT_PRICE_BEFORE.search(title[max(0, m.start() - 12):m.start()]):
+            continue
+        price = money(m.group(1))
+        break
+    if price is None:
+        c = CENTS_RX.search(title)
+        if c:
+            price = int(c.group(1)) / 100
+    u = money(usual.group(1)) if usual else None
+    if price is not None and u is not None and u <= price:
+        u = None
+    return price, u
+
+
+def single_product(title, price):
+    """True for a post about one product (one item, one fare) at one price."""
+    return price is not None and not MULTI_RX.search(re.sub(r'\([^)]*\)', ' ', title))  # "($0.49 Sale)" is one product's sale price

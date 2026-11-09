@@ -21,6 +21,7 @@ function save() {
   localStorage.setItem('pef', s);
   history.replaceState(null, '', '#' + encodeURIComponent(s));
 }
+const usd = x => x == null ? '' : '$' + x.toLocaleString('en-US', { minimumFractionDigits: x % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const pct = x => x == null ? '' : Math.round(x * 100) + '%';
 const score = it => (it.d == null ? 0.5 : it.d) * it.h;
 const cls = x => x >= 0.5 ? 'hi' : x >= 0.25 ? 'md' : 'lo';
@@ -58,7 +59,7 @@ function render() {
   $('rows').innerHTML = rows.slice(0, 500).map(it => `<tr>
     <td>${et(it.p)}</td>
     <td><a href="${esc(it.u)}" target="_blank" rel="noopener">${esc(it.t)}</a>${it.e ? '<span class="err">price error</span>' : ''}</td>
-    <td>${esc(it.c)}</td><td class="n">${pct(it.d)}</td><td class="n">${pct(it.h)}</td>
+    <td>${esc(it.c)}</td><td class="n">${usd(it.pr)}</td><td class="n">${usd(it.was)}</td><td class="n">${pct(it.d)}</td><td class="n">${pct(it.h)}</td>
     <td class="n ${cls(score(it))}">${pct(score(it))}</td><td>${esc(it.s)}</td><td>${esc(FEEDS[it.f] || it.f)}</td></tr>`).join('');
 }
 

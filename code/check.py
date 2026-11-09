@@ -67,6 +67,7 @@ SELLERS = [
 ]
 SELLERS = [(n, p, re.compile(rx, re.I)) for n, p, rx in SELLERS]
 UNKNOWN_HONOR = 0.30
+FARE_RX = re.compile(r'\b(flights?|fares?|airfare|round[- ]?trip|one[- ]?way|nonstop)\b', re.I)
 TRAVEL_ERROR_DISCOUNT = 0.60   # an error fare with no reference price is assumed to be 60% below the usual fare
 
 
@@ -155,6 +156,8 @@ def score(kind, title, summary, feed=''):
     # Retail posts try the store names first, and take airline or hotel only from the title, since summaries mention travel in passing.
     order = SELLERS if kind == 'travel' else SELLERS[2:] + SELLERS[:2]
     for n, p, rx in order:
+        if kind != 'travel' and n == 'airline' and not FARE_RX.search(title):
+            continue  # an airline name alone ("EcoFlow DELTA 3") is no fare
         if rx.search(title if (kind != 'travel' and n in ('airline', 'hotel')) else text):
             seller, honor = n, p
             break
