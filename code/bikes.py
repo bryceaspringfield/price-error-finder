@@ -211,7 +211,7 @@ def run(con, dry=False):
 def pending(con):
     ensure(con)
     return con.execute('''SELECT id, url, title, price, dist_mi, condition, size, weight_note FROM bikes WHERE keep=1 AND mailed IS NULL
-                          ORDER BY (size='ok') DESC, (weight_note NOT LIKE '%gears not stated%') DESC, weight_lb, price LIMIT 30''').fetchall()
+                          ORDER BY (size='ok') DESC, (weight_note NOT LIKE '%gears not stated%') DESC, weight_lb, price LIMIT 60''').fetchall()
 
 
 def digest_lines(rows):

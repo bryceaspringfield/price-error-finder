@@ -27,9 +27,9 @@ DB = ROOT / 'data' / 'items.sqlite'
 STATUS = ROOT / 'data' / 'status.txt'
 MAIL_TO = (ROOT / 'data' / 'mail_to').read_text().strip()  # the recipient lives outside the repository
 UA = 'linux:price-errors-digest:0.1 (personal hourly RSS reader)'
-DIGEST_GAP_S = 3600          # at most one digest an hour
-MAX_AGE_H = 48               # items older than this at first sight are stored, never mailed
-MAX_ITEMS = 30               # rows in one digest
+DIGEST_HOUR = 8              # one digest a day, at the first hourly run at or after 08:00 ET
+MAX_AGE_H = 72               # items older than this at first sight are stored, never mailed
+MAX_ITEMS = 60               # rows in one digest
 HOST_GAP_S = 3               # pause between two feeds of one host
 HOST_GAP = {'www.reddit.com': 30}  # 2026-11-08: Reddit answered 429 to a second feed 3 s after the first
 ALERT_SCORE = 0.25           # discount x honor probability needed to alert
@@ -210,7 +210,7 @@ def db():
 
 
 def digest_text(rows):
-    lines = ['Price errors and deep discounts found since the last digest, highest expected value first.',
+    lines = ['Price errors and deep discounts found since the last daily digest, highest expected value first.',
              'Score = discount x prior probability the seller honors it.', '']
     for link, feed, kind, title, disc, honor, seller in rows:
         d = '?' if disc is None else '%d%%' % round(disc * 100)
@@ -273,9 +273,10 @@ def main():
     pending = con.execute('''SELECT link, feed, kind, title, discount, honor, seller FROM items WHERE alert=1 AND mailed IS NULL
                              ORDER BY COALESCE(discount, 0.5) * honor DESC LIMIT ?''', (MAX_ITEMS,)).fetchall()
     sent = 0
-    if (pending or bpend) and t - last >= DIGEST_GAP_S:
+    due = datetime.now().hour >= DIGEST_HOUR and datetime.fromtimestamp(last).date() < datetime.now().date()
+    if (pending or bpend) and due:
         body = (digest_text(pending) if pending else '') + ('\n'.join(bikes.digest_lines(bpend)) + '\n' if bpend else '')
-        subj = 'Price errors: %d new, bikes: %d new (%s ET)' % (len(pending), len(bpend), datetime.now().strftime('%b %d %H:%M'))
+        subj = 'Daily digest: %d price errors, %d bikes (%s)' % (len(pending), len(bpend), datetime.now().strftime('%b %d'))
         if no_mail:
             print(subj + '\n' + body)
         else:

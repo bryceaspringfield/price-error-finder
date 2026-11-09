@@ -10,9 +10,9 @@ Deal, and Fly4free's error fares. `code/check.py` stores each item once in `data
 - **Honor probability**: a prior by seller (airline 55%, Costco 50%, eBay 40%, Amazon 30%, hotel 30%, Best Buy 20%, unknown 30%),
   plus 30 points when the text reports a shipped or honored order, minus 20 when it reports a cancellation.
 - **Alert**: an error keyword with discount x honor of at least 0.25 (or no discount found), or any discount of 70% or more, on an
-  item under 48 hours old.
+  item under 72 hours old.
 
-At most one digest an hour goes to the address in `data/mail_to`. `data/status.txt` holds the last run's one-line status, and
+One digest a day, at the first hourly run at or after 08:00 ET, goes to the address in `data/mail_to`. `data/status.txt` holds the last run's one-line status, and
 `logs/hourly.out` its log. To stop the job, `touch data/STOP`; `python3 code/check.py --probe` tests every feed.
 ## Used bikes near 02139 (Craigslist, since 2026-11-08)
 
@@ -28,4 +28,4 @@ At most one digest an hour goes to the address in `data/mail_to`. `data/status.t
 - **Ranked**: medium or large frames first, then a stated gear count, derailleur, or groupset, then lighter (a stated weight, else the frame material: carbon or titanium, then
   aluminum, then chromoly, then steel, then hi-ten steel), then cheaper. A listing with no stated size is kept, below the sized ones.
 
-The bikes go into the same hourly digest. Facebook Marketplace stays manual: its "Notify me" alert in the app, if turned on in the app.
+The bikes go into the same daily digest. Facebook Marketplace stays manual: its "Notify me" alert in the app, if turned on in the app.
