@@ -2,7 +2,7 @@
 #SBATCH -J prices_hourly
 #SBATCH -c 1
 #SBATCH --mem=1G
-#SBATCH -t 30
+#SBATCH -t 15
 #SBATCH -o /home/baspring/projects/independent/price_errors/.temp/logs/hourly.out
 #SBATCH --open-mode=append
 # Each run first queues the next run an hour later, so a crash, timeout, or lost node in this run leaves the hourly updates going.
@@ -16,4 +16,4 @@ else
   [ "$n" -eq 0 ] && bash /home/baspring/.claude/skills/efficiency/autosub.sh --parsable --begin=now+60minutes "$D/10_deals/code/hourly.sbatch"
 fi
 python3 "$D/10_deals/code/check.py" "$@"
-PATH=$HOME/.local/bin:$PATH python3 "$D/10_deals/code/export_site.py"  # republish the public site
+PATH=$HOME/.local/bin:$PATH flock "$D/10_deals/output/export.lock" python3 "$D/10_deals/code/export_site.py"  # republish the public site (one export at a time with prices_verify)
