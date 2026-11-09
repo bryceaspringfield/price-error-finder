@@ -29,6 +29,10 @@ def export():
     since = time.time() - DAYS * 86400
     rows = con.execute('''SELECT link, feed, kind, title, summary, published, first_seen, discount, honor, seller, error, deal FROM items
                           WHERE first_seen >= ? ORDER BY COALESCE(published, first_seen) DESC''', (since,)).fetchall()
+    try:   # each deal's check on the store's own page (20_verify/code/verify.py)
+        checks = {l: (st, pr, u, t) for l, st, pr, u, t in con.execute('SELECT link, status, price, url, checked FROM verify')}
+    except sqlite3.OperationalError:
+        checks = {}
     items, dropped = [], 0
     for link, feed, kind, title, summary, pub, seen, disc, honor, seller, err, deal in rows:
         price, usual = prices(title, summary)
@@ -42,6 +46,9 @@ def export():
         items.append({'t': title[:220], 'u': deal or link, 'src': link, 'f': feed, 'c': category(title, kind, feed), 'pr': price, 'was': usual,
                       'd': None if disc is None else round(disc, 3),
                       'h': round(honor, 2), 's': seller, 'e': int(err), 'p': int(pub or seen)})
+        v = checks.get(link)
+        if v:   # v: active, changed, gone, unverified, or n/a; vp: the price the store page showed; vu: the store page; vt: when
+            items[-1].update({'v': v[0], 'vp': v[1], 'vu': v[2] if v[2] and v[2].startswith('http') else None, 'vt': int(v[3] or 0)})
     data = {'built': int(time.time()), 'days': DAYS, 'categories': NAMES, 'items': items}
     (SITE / 'items.json').write_text(json.dumps(data, separators=(',', ':')))
     return '%d single products (%d posts without one product and price left out)' % (len(items), dropped)

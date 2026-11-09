@@ -41,6 +41,29 @@ One digest a day, at the first hourly run at or after 08:00 ET, goes to the addr
 
 The bikes go into the same daily digest. Facebook Marketplace stays manual: its "Notify me" alert in the app, if turned on in the app.
 
+## Store-page checks (20_verify, since 2026-11-09)
+
+`20_verify/code/verify.sbatch` (job `prices_verify`, hourly) checks each deal the site lists on the store's own page and writes one row
+of `items.sqlite`'s `verify` table. The site shows the result in its Store check column, hides gone deals, and filters to deals live when
+last checked; the Open Coupons extension lists a store's live deals and links to the site.
+
+- **Statuses**: active (the page shows the deal price or less), changed (a higher price, shown), gone (404 or 410, or an
+  unavailable, sold-out, or expired notice with no price), unverified (every cell refused, the page states no price, or the page
+  price is over 2.5 times the deal price, a sign of another product), and n/a (fares, bank bonuses, and forum posts).
+- **Store link**: Slickdeals' thread "Get Deal" click link (its click page names the store in `merch_url`), Ben's Bargains' click
+  form (one POST), dealnews' script redirect, the link in a DansDeals post's own text, and camelcamelcamel's Amazon ID. The store
+  URL found is kept and reused, and the deal sites' click links are not fetched again. A deal is checked again after 4 hours; a gone
+  deal is not.
+- **Egresses and clients** (/quality's grid): each request goes through wb_gate's egress pool, paced per site and egress by the broker.
+  A refusal or bot check (a 4xx other than 404 and 410, a challenge page, or a page under 15 KB with no price) marks that egress
+  blocked for the site, is recorded with `ratelimit.record`, and the next try takes another egress and the next client: curl_cffi
+  as Chrome, plain HTTP with a Firefox User-Agent, curl_cffi as Firefox, then as Safari, up to 8 tries. The client order per site is
+  learned from the `verify_cells` table. Pages every curl cell refused then load in headless Chromium through granted egresses
+  (`verify_browser.py`, 3 egresses a page). No CAPTCHA is solved: a page still behind one stays unverified.
+- **Measured 2026-11-09** (`20_verify/code/grid_probe.py`, `20_verify/output/grid_*.tsv`): Amazon answered curl_cffi as Chrome and
+  plain HTTP, and drew its CAPTCHA page for Safari's fingerprint; Slickdeals, Ben's Bargains, and dealnews answered curl_cffi on every
+  egress tested; Adidas drew Akamai's 403 on curl cells, and Lululemon a 400 from the node's own address but the full page through WARP.
+
 ## Public site
 
 https://bryceaspringfield.github.io/price-error-finder/ (repository `bryceaspringfield/price-error-finder`, public, data only).
