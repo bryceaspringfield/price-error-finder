@@ -51,6 +51,13 @@ def export():
             items[-1].update({'v': v[0], 'vp': v[1], 'vu': v[2] if v[2] and v[2].startswith('http') else None, 'vt': int(v[3] or 0)})
     data = {'built': int(time.time()), 'days': DAYS, 'categories': NAMES, 'items': items}
     (SITE / 'items.json').write_text(json.dumps(data, separators=(',', ':')))
+    try:   # the used-bike listings (bikes.py), for the unlisted page bikes.html
+        bikes = [{'u': u, 't': (ti or '')[:200], 'p': pr, 'd': d, 'c': c or '', 's': s or '', 'w': w or '', 'k': int(k or 0), 'r': r or '', 'f': int(f or 0)}
+                 for u, ti, pr, d, c, s, w, k, r, f in con.execute(
+                     'SELECT url, title, price, dist_mi, condition, size, weight_note, keep, reason, first_seen FROM bikes ORDER BY first_seen DESC')]
+    except sqlite3.OperationalError:
+        bikes = []
+    (SITE / 'bikes.json').write_text(json.dumps({'built': int(time.time()), 'bikes': bikes}, separators=(',', ':')))
     return '%d single products (%d posts without one product and price left out)' % (len(items), dropped)
 
 
@@ -68,7 +75,7 @@ def publish():
         git('remote', 'add', 'origin', REMOTE)
         git('config', 'user.name', 'bryceaspringfield')
         git('config', 'user.email', 'bryceaspringfield@users.noreply.github.com')
-    for f in ('index.html', 'app.js', 'items.json'):
+    for f in ('index.html', 'app.js', 'items.json', 'bikes.html', 'bikes.json'):
         (REPO / f).write_bytes((SITE / f).read_bytes())
     (REPO / '.nojekyll').write_text('')
     git('add', '-A')
