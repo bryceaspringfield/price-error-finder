@@ -237,7 +237,7 @@ def send_mail(subject, body):
 
 
 def main():
-    probe, no_mail = '--probe' in sys.argv, '--no-mail' in sys.argv
+    probe, no_mail = '--probe' in sys.argv, True   # 2026-11-10: the daily digest mail ended; the site lists the deals and bikes
     feeds = load_feeds()
     results = fetch_all(feeds)
     t = now_ts()
