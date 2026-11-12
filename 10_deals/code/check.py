@@ -120,12 +120,14 @@ def parse_feed(body):
             t = ch.tag.rsplit('}', 1)[-1]
             if t == 'link' and ch.get('href'):
                 f.setdefault('link', ch.get('href'))
+            elif t in ('content', 'thumbnail', 'enclosure') and ch.get('url'):
+                f.setdefault('media', ch.get('url'))
             elif t in ('link', 'title', 'description', 'summary', 'content', 'encoded', 'pubDate', 'updated', 'published', 'guid', 'id'):
                 f.setdefault(t, (ch.text or '').strip())
         summary = f.get('description') or f.get('summary') or f.get('content') or f.get('encoded') or ''
         out.append((f.get('link', ''), strip_tags(f.get('title', '')), strip_tags(summary)[:2000],
                     parse_date(f.get('pubDate') or f.get('published') or f.get('updated')),
-                    (f.get('encoded') or summary) + ' <guid>%s</guid>' % (f.get('guid') or f.get('id') or '')))
+                    (f.get('encoded') or summary) + ' <guid>%s</guid> <imgurl>%s</imgurl>' % (f.get('guid') or f.get('id') or '', f.get('media', ''))))
     return out
 
 
@@ -218,6 +220,8 @@ def db():
       CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);''')
     if 'deal' not in [r[1] for r in con.execute('PRAGMA table_info(items)')]:
         con.execute('ALTER TABLE items ADD COLUMN deal TEXT')  # the store page; '' once looked up without a result
+    if 'img' not in [r[1] for r in con.execute('PRAGMA table_info(items)')]:
+        con.execute('ALTER TABLE items ADD COLUMN img TEXT')  # the post's own photo; '' when the feed has none
     return con
 
 
@@ -273,10 +277,12 @@ def main():
         if '/advertisement/' in link:
             err, disc = False, None
         fresh = pub is None or t - pub < MAX_AGE_H * 3600
-        con.execute('INSERT INTO items VALUES(?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL)',
+        con.execute('INSERT INTO items(link,feed,kind,title,summary,published,first_seen,discount,honor,seller,error,alert,img) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
                     (link, f['name'], f['kind'], title, summary, pub, t, disc, honor, seller, int(err),
-                     int(fresh and alert_worthy(disc, honor, err))))
+                     int(fresh and alert_worthy(disc, honor, err)), links.image(raw, link)))
         new += 1
+    for f, (link, title, summary, pub, raw) in parsed:   # photos for posts stored before the img column existed
+        con.execute('UPDATE items SET img=? WHERE link=? AND img IS NULL', (links.image(raw, link), link))
     con.commit()
     # Store links, looked up one after another: nearly every lookup goes to slickdeals.net, whose per-address rate sets the pace.
     looked = 0

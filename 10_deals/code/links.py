@@ -53,6 +53,22 @@ def candidate(feed, raw, link):
     return None
 
 
+BAD_IMG = re.compile(r'gravatar|emoji|smilies|pixel|1x1|feedburner|doubleclick|/ads?/|\.gif(\?|$)|logo|avatar', re.I)
+
+
+def image(raw, link=''):
+    """The post's own photo: the feed's media element, else the first usable image in its HTML, else Amazon's picture for a product ASIN; '' when none."""
+    m = re.search(r'<imgurl>([^<]+)</imgurl>', raw or '')
+    cands = [html.unescape(m.group(1))] if m else []
+    cands += [html.unescape(u) for u in re.findall(r'<img[^>]+?src=["\']([^"\']+)', html.unescape(raw or ''))]
+    for u in cands:
+        u = 'https:' + u if u.startswith('//') else u
+        if u.startswith('http') and not BAD_IMG.search(u):
+            return u
+    a = re.search(r'camelcamelcamel\.com/product/([A-Z0-9]{10})', link or '')
+    return 'https://m.media-amazon.com/images/P/%s.01._SX300_.jpg' % a.group(1) if a else ''
+
+
 def unwrap(url):
     """A redirector URL which names its destination in a query parameter gives that destination directly."""
     for k, v in parse_qsl(urlparse(url).query):

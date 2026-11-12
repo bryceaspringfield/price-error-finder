@@ -6,6 +6,7 @@ Usage: export_site.py [--no-push]
 """
 import base64
 import json
+import re
 import sqlite3
 import subprocess
 import sys
@@ -27,14 +28,14 @@ DAYS = 14
 def export():
     con = sqlite3.connect(str(DB), timeout=60)
     since = time.time() - DAYS * 86400
-    rows = con.execute('''SELECT link, feed, kind, title, summary, published, first_seen, discount, honor, seller, error, deal FROM items
+    rows = con.execute('''SELECT link, feed, kind, title, summary, published, first_seen, discount, honor, seller, error, deal, img FROM items
                           WHERE first_seen >= ? ORDER BY COALESCE(published, first_seen) DESC''', (since,)).fetchall()
     try:   # each deal's check on the store's own page (20_verify/code/verify.py)
         checks = {l: (st, pr, u, t) for l, st, pr, u, t in con.execute('SELECT link, status, price, url, checked FROM verify')}
     except sqlite3.OperationalError:
         checks = {}
     items, dropped = [], 0
-    for link, feed, kind, title, summary, pub, seen, disc, honor, seller, err, deal in rows:
+    for link, feed, kind, title, summary, pub, seen, disc, honor, seller, err, deal, img in rows:
         price, usual = prices(title, summary)
         if not single_product(title, price):
             dropped += 1  # the site lists single products with a price; sales, roundups, and promotions stay out
@@ -46,15 +47,21 @@ def export():
         items.append({'t': title[:220], 'u': deal or link, 'src': link, 'f': feed, 'c': category(title, kind, feed), 'pr': price, 'was': usual,
                       'd': None if disc is None else round(disc, 3),
                       'h': round(honor, 2), 's': seller, 'e': int(err), 'p': int(pub or seen)})
+        am = re.search(r'/dp/([A-Z0-9]{10})', deal or '')
+        if img or am:   # the post's photo, else Amazon's picture of the product the deal links to
+            items[-1]['i'] = img or 'https://m.media-amazon.com/images/P/%s.01._SX300_.jpg' % am.group(1)
         v = checks.get(link)
-        if v:   # v: active, changed, gone, unverified, or n/a; vp: the price the store page showed; vu: the store page; vt: when
+        if v:   # a deal the store's own page shows gone is no longer listed
+            if v[0] == 'gone':
+                items.pop()
+                continue   # v: active, changed, gone, unverified, or n/a; vp: the price the store page showed; vu: the store page; vt: when
             items[-1].update({'v': v[0], 'vp': v[1], 'vu': v[2] if v[2] and v[2].startswith('http') else None, 'vt': int(v[3] or 0)})
     data = {'built': int(time.time()), 'days': DAYS, 'categories': NAMES, 'items': items}
     (SITE / 'items.json').write_text(json.dumps(data, separators=(',', ':')))
     try:   # the used-bike listings (bikes.py), for the unlisted page bikes.html
-        bikes = [{'u': u, 't': (ti or '')[:200], 'p': pr, 'd': d, 'c': c or '', 's': s or '', 'w': w or '', 'k': int(k or 0), 'r': r or '', 'f': int(f or 0)}
-                 for u, ti, pr, d, c, s, w, k, r, f in con.execute(
-                     'SELECT url, title, price, dist_mi, condition, size, weight_note, keep, reason, first_seen FROM bikes ORDER BY first_seen DESC')]
+        bikes = [{'u': u, 't': (ti or '')[:200], 'p': pr, 'd': d, 'c': c or '', 's': s or '', 'w': w or '', 'k': int(k or 0), 'r': r or '', 'f': int(f or 0), 'i': json.loads(im or '[]')[:6]}
+                 for u, ti, pr, d, c, s, w, k, r, f, im in con.execute(
+                     'SELECT url, title, price, dist_mi, condition, size, weight_note, keep, reason, first_seen, imgs FROM bikes WHERE live=1 ORDER BY first_seen DESC')]
     except sqlite3.OperationalError:
         bikes = []
     (SITE / 'bikes.json').write_text(json.dumps({'built': int(time.time()), 'bikes': bikes}, separators=(',', ':')))

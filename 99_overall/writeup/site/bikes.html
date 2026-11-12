@@ -26,6 +26,7 @@
   td.n, th.n { text-align:right; }
   a { color:var(--on); }
   .hi { color:var(--good); font-weight:600; } .md { color:var(--mid); } .lo { color:var(--low); }
+  td.ph { white-space: nowrap; } td.ph img { height: 90px; width: 90px; object-fit: cover; margin-right: 3px; border-radius: 3px; }
 </style>
 </head>
 <body>
@@ -47,7 +48,7 @@
   <p class="count" id="count"></p>
   <table>
     <thead><tr>
-      <th data-k="t">Listing</th><th data-k="p" class="n">Price</th><th data-k="d" class="n">Miles</th><th data-k="c">Condition</th>
+      <th>Photos</th><th data-k="t">Listing</th><th data-k="p" class="n">Price</th><th data-k="d" class="n">Miles</th><th data-k="c">Condition</th>
       <th data-k="s">Size</th><th data-k="w">Weight</th><th data-k="r">Check</th><th data-k="f">First seen</th>
     </tr></thead>
     <tbody id="rows"></tbody>
@@ -69,7 +70,7 @@
       (!size || b.s === size) && b.f >= since && (!q || b.t.toLowerCase().includes(q)));
     rows.sort((a, b) => { const x = a[key], y = b[key]; return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * dir; });
     $('count').textContent = rows.length + ' of ' + data.bikes.length + ' listings shown; ' + data.bikes.filter(b => b.k).length + ' pass every check.';
-    $('rows').innerHTML = rows.map(b => '<tr><td><a href="' + esc(b.u) + '" target="_blank" rel="noopener noreferrer">' + esc(b.t) + '</a></td>' +
+    $('rows').innerHTML = rows.map(b => '<tr><td class="ph">' + (b.i || []).map(i => '<a href="https://images.craigslist.org/' + esc(i) + '_1200x900.jpg" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="https://images.craigslist.org/' + esc(i) + '_300x300.jpg" alt=""></a>').join('') + '</td><td><a href="' + esc(b.u) + '" target="_blank" rel="noopener noreferrer">' + esc(b.t) + '</a></td>' +
       '<td class="n">$' + Math.round(b.p) + '</td><td class="n">' + (b.d == null ? '' : b.d.toFixed(1)) + '</td><td>' + esc(b.c) + '</td>' +
       '<td class="' + (sizeClass[b.s] || '') + '">' + esc(b.s) + '</td><td>' + esc(b.w) + '</td>' +
       '<td class="' + (b.k ? 'hi' : 'lo') + '">' + (b.k ? 'passes' : esc(b.r)) + '</td>' +

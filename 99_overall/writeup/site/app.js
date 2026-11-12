@@ -70,6 +70,7 @@ function render() {
   $('count').textContent = `${rows.length.toLocaleString()} of ${data.items.length.toLocaleString()} deals match.`;
   $('rows').innerHTML = rows.slice(0, 500).map(it => `<tr>
     <td>${et(it.p)}</td>
+    <td class="ph">${it.i ? `<img loading="lazy" referrerpolicy="no-referrer" src="${esc(it.i)}" alt="">` : ''}</td>
     <td><a href="${esc(it.vu || it.u)}" target="_blank" rel="noopener noreferrer">${esc(it.t)}</a>${it.e ? '<span class="err">price error</span>' : ''}</td>
     <td>${check(it)}</td>
     <td>${esc(it.c)}</td><td class="n">${usd(it.pr)}</td><td class="n">${usd(it.was)}</td><td class="n">${pct(it.d)}</td><td class="n">${pct(it.h)}</td>

@@ -29,7 +29,7 @@ PAGE_GAP_S = 3                 # pause between two listing pages
 # (2026-11-08: none of the listings within 3 mi passed it).
 TYPES_OK = ('road', 'hybrid/comfort')
 ROADISH_RX = re.compile(r'\b(road|hybrid|commuter|touring|city bike|fitness|cyclocross|gravel|\d{1,2}[- ]?speed|700 ?c|drop bars?|flat bar|fx ?\d|escape|sirrus|crosstrail|verza|cypress|dual sport|multitrack|cadent|allant|roam|volpe|allez|defy|domane|contend|cross ?check|varsity|le tour|peugeot|motobecane|centurion|nishiki|univega|miyata|bianchi|raleigh|fuji)\b', re.I)
-NOT_BIKE_RX = re.compile(r'\b(trainers?|racks?|helmets?|pack|bags?|scooter|hovertrax|massager|frame only|frameset|wheelset|wheels|tires?|tubes?|pump|lock|lights?|stand|saddle|seat|pedals|parts|trailers?|cylcles|kickstand|accessor\w*|shoes|jersey|car rack)\b', re.I)
+NOT_BIKE_RX = re.compile(r'\b(trainers?|racks?|helmets?|pack|packs|waist|fanny|hiking|shoulder|backpack|sling|bags?|scooter|hovertrax|massager|frame only|frameset|wheelset|wheels|tires?|tubes?|pump|lock|lights?|stand|saddle|seat|pedals|parts|trailers?|cylcles|kickstand|accessor\w*|shoes|jersey|car rack)\b', re.I)
 DEALER_RX = re.compile(r'\d{2,} (other |high end |mid-level )*bikes|these .{0,20}bikes|high end .{0,20}bikes|\$\d+ ?(&|and) ?up', re.I)  # one shop reposts a multi-bike ad under many titles
 OTHER_RX = re.compile(r'\b(cruiser|bmx|kids?|youth|child|folding|tandem|cargo|recumbent|trike|unicycle|fat ?bike)\b', re.I)
 SEARCH = ('https://sapi.craigslist.org/web/v8/postings/search/full?batch=4-0-360-0-0&cc=US&lang=en&searchPath=bia'
@@ -86,7 +86,8 @@ def search():
         li = int(geo[0].split(':')[0]) if ':' in geo[0] else 0
         sub = locs[li][2] if li and li < len(locs) and len(locs[li]) > 2 else ''
         out.append(dict(id=base + it[1], title=strs[-1], price=it[3], lat=float(geo[1]), lon=float(geo[2]),
-                        slug=(tagged.get(6) or [''])[0], sub=sub, token=(tagged.get(13) or [''])[0]))
+                        slug=(tagged.get(6) or [''])[0], sub=sub, token=(tagged.get(13) or [''])[0],
+                        imgs=[re.sub(r'^\d+:', '', x) for x in (tagged.get(4) or [])]))   # '3:00v0v_cJGc_07K0ak' -> '00v0v_cJGc_07K0ak'
     return out
 
 
@@ -239,6 +240,10 @@ def ensure(con):
                    first_seen REAL, mailed REAL)''')
     if 'body' not in [r[1] for r in con.execute('PRAGMA table_info(bikes)')]:
         con.execute('ALTER TABLE bikes ADD COLUMN body TEXT')
+    if 'live' not in [r[1] for r in con.execute('PRAGMA table_info(bikes)')]:
+        con.execute('ALTER TABLE bikes ADD COLUMN live INTEGER')   # 1 while Craigslist's search still lists the posting
+    if 'imgs' not in [r[1] for r in con.execute('PRAGMA table_info(bikes)')]:
+        con.execute('ALTER TABLE bikes ADD COLUMN imgs TEXT')   # JSON list of images.craigslist.org photo ids
 
 
 def run(con, dry=False):
@@ -250,6 +255,16 @@ def run(con, dry=False):
         return 0, ['craigslist_search:%s' % type(e).__name__]
     new = 0
     limit = int(sys.argv[sys.argv.index('--limit') + 1]) if '--limit' in sys.argv else 10 ** 6
+    if not dry:   # a kept listing whose title the not-a-bike rule now matches is dropped
+        for i, t in con.execute('SELECT id, title FROM bikes WHERE keep=1').fetchall():
+            if NOT_BIKE_RX.search(t):
+                con.execute("UPDATE bikes SET keep=0, reason='not a bike' WHERE id=?", (i,))
+    if not dry and found:   # a posting missing from the current search is gone or past the radius or price
+        con.execute('UPDATE bikes SET live=0')
+        con.executemany('UPDATE bikes SET live=1 WHERE id=?', [(x['id'],) for x in found])
+    if not dry:   # photos for listings stored before the imgs column existed, from the same search answer
+        for b in found:
+            con.execute('UPDATE bikes SET imgs=? WHERE id=? AND imgs IS NULL', (json.dumps(b['imgs']), b['id']))
     for b in found:
         if new >= limit:
             break
@@ -272,9 +287,9 @@ def run(con, dry=False):
                   attrs.get('condition', '?'), size, note, b['title'][:60], url))
             new += 1
             continue
-        con.execute('INSERT INTO bikes VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,?)',
+        con.execute('INSERT INTO bikes(id,url,title,price,dist_mi,condition,size,weight_lb,weight_note,keep,reason,attrs,first_seen,mailed,body,imgs) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,?,?)',
                     (b['id'], url, b['title'], b['price'], d, attrs.get('condition', ''), size, wt, note, int(keep), reason,
-                     json.dumps(attrs), time.time(), body))
+                     json.dumps(attrs), time.time(), body, json.dumps(b['imgs'])))
         new += 1
     con.commit()
     return new, []
