@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH -J prices_verify
-#SBATCH -c 4
+#SBATCH -c 1
 #SBATCH --mem=6G
 #SBATCH -t 55
 #SBATCH -o /home/baspring/projects/independent/price_errors/.temp/logs/verify.out
@@ -8,6 +8,7 @@
 # Checks each listed deal on the store's own page (verify.py through curl cells, then verify_browser.py in headless Chrome for the
 # pages every curl cell refused), then republishes the site with the results. Each run first queues the next run an hour later.
 D=/home/baspring/projects/independent/price_errors
+# 1 core (2026-11-13): 46 hourly runs on 4 cores were busy a median 0.01 cores, max 0.55 (curl and one headless Chrome)
 echo "== $(date '+%F %T') job $SLURM_JOB_ID on $(hostname)"
 if [ -e "$D/10_deals/output/STOP" ]; then
   echo "STOP file present; no resubmit"
