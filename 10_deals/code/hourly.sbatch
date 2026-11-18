@@ -1,5 +1,6 @@
 #!/bin/bash
 #SBATCH -J prices_hourly
+#SBATCH --nice=10000
 #SBATCH -c 1
 #SBATCH --mem=1G
 #SBATCH -t 15

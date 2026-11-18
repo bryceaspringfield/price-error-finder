@@ -1,5 +1,6 @@
 #!/bin/bash
 #SBATCH -J prices_verify
+#SBATCH --nice=10000
 #SBATCH -c 1
 #SBATCH --mem=6G
 #SBATCH -t 55

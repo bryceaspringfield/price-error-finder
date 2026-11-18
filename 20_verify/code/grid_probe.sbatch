@@ -1,5 +1,6 @@
 #!/bin/bash
 #SBATCH -J prices_grid_probe
+#SBATCH --nice=10000
 #SBATCH -c 2
 #SBATCH --mem=2G
 #SBATCH -t 00:14:00
