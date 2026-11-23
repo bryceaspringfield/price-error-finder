@@ -15,7 +15,7 @@ if [ -e "$D/10_deals/output/STOP" ]; then
   echo "STOP file present; no resubmit"
 else
   n=$(squeue -h -u "$USER" -n prices_hourly -t PD | wc -l)
-  [ "$n" -eq 0 ] && bash /home/baspring/.claude/skills/efficiency/autosub.sh --parsable --begin=$(date -d "tomorrow 07:00" +%FT%T) "$D/10_deals/code/hourly.sbatch"
+  [ -n "${SIDE_DAILY:-}" ] || { [ "$n" -eq 0 ] && bash /home/baspring/.claude/skills/efficiency/autosub.sh --parsable --begin=$(date -d "tomorrow 07:00" +%FT%T) "$D/10_deals/code/hourly.sbatch"; }
 fi
 python3 "$D/10_deals/code/check.py" "$@"
 PATH=$HOME/.local/bin:$PATH flock "$D/10_deals/output/export.lock" python3 "$D/10_deals/code/export_site.py"  # republish the public site (one export at a time with prices_verify)
