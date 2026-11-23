@@ -1,4 +1,5 @@
 #!/bin/bash
+# daily at 07:00 ET since 2026-11-23 (Bryce: side projects run daily; was every hour): each run held a core at 1% busy
 #SBATCH -J prices_verify
 #SBATCH --nice=10000
 #SBATCH -c 1
@@ -15,7 +16,7 @@ if [ -e "$D/10_deals/output/STOP" ]; then
   echo "STOP file present; no resubmit"
 else
   n=$(squeue -h -u "$USER" -n prices_verify -t PD | wc -l)
-  [ "$n" -eq 0 ] && bash /home/baspring/.claude/skills/efficiency/autosub.sh --parsable --begin=now+60minutes "$D/20_verify/code/verify.sbatch"
+  [ "$n" -eq 0 ] && bash /home/baspring/.claude/skills/efficiency/autosub.sh --parsable --begin=$(date -d "tomorrow 07:00" +%FT%T) "$D/20_verify/code/verify.sbatch"
 fi
 timeout 35m /home/baspring/.conda/envs/followup/bin/python -u "$D/20_verify/code/verify.py"
 timeout 12m /home/baspring/.conda/envs/browser/bin/python -u "$D/20_verify/code/verify_browser.py" --limit 60
