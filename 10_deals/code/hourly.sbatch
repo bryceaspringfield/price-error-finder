@@ -3,8 +3,8 @@
 #SBATCH -J prices_hourly
 #SBATCH --nice=10000
 #SBATCH -c 1
-#SBATCH --mem=1G
-#SBATCH -t 15
+#SBATCH --mem=512M
+#SBATCH -t 10
 #SBATCH -o /home/baspring/projects/independent/price_errors/.temp/logs/hourly.out
 #SBATCH --open-mode=append
 # Each run first queues the next run an hour later, so a crash, timeout, or lost node in this run leaves the hourly updates going.
