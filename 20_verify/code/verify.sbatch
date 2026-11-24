@@ -3,7 +3,7 @@
 #SBATCH -J prices_verify
 #SBATCH --nice=10000
 #SBATCH -c 1
-#SBATCH --mem=2G
+#SBATCH --mem=1175M
 #SBATCH -t 55
 #SBATCH -o /home/baspring/projects/independent/price_errors/.temp/logs/verify.out
 #SBATCH --open-mode=append
