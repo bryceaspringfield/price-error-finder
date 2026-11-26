@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Craigslist Boston: used road and hybrid bikes, $130 or less, within 3 miles of 02139, working, sized for a 5'9" rider.
-
-Fit (Bryce, 2026-11-09: "focus on heights and wheel sizes good for a 5'9 man"): each listing gets a fit grade from its stated
-frame size or rider height (fit, near, small, large, or unknown; FIT below), and a wheel grade (700c or 29" first, 27" and 650b
-next, 26" last; 24" and smaller dropped as kids' sizes). Small and large frames are dropped, and the digest lists fit before near
-before unknown, then the better wheel, then the lighter bike.
-
-Called by check.py each hour; `python3 bikes.py --dry` prints each new listing's parse and verdict and stores nothing.
-"""
 import html
 import json
 import math
@@ -21,16 +12,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DB = ROOT / '10_deals' / 'output' / 'items.sqlite'
 UA = 'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0'
-HOME = (42.3647, -71.1042)     # 02139 centroid
+HOME = (42.3647, -71.1042)
 MAX_MI = 3.0
 MAX_PRICE = 130
-PAGE_GAP_S = 3                 # pause between two listing pages
-# Type is judged from each listing page, since Craigslist's bicycle_type filter drops every listing whose seller left the field blank
-# (2026-11-08: none of the listings within 3 mi passed it).
+PAGE_GAP_S = 3
 TYPES_OK = ('road', 'hybrid/comfort')
 ROADISH_RX = re.compile(r'\b(road|hybrid|commuter|touring|city bike|fitness|cyclocross|gravel|\d{1,2}[- ]?speed|700 ?c|drop bars?|flat bar|fx ?\d|escape|sirrus|crosstrail|verza|cypress|dual sport|multitrack|cadent|allant|roam|volpe|allez|defy|domane|contend|cross ?check|varsity|le tour|peugeot|motobecane|centurion|nishiki|univega|miyata|bianchi|raleigh|fuji)\b', re.I)
 NOT_BIKE_RX = re.compile(r'\b(trainers?|racks?|helmets?|pack|packs|waist|fanny|hiking|shoulder|backpack|sling|bags?|scooter|hovertrax|massager|frame only|frameset|wheelset|wheels|tires?|tubes?|pump|lock|lights?|stand|saddle|seat|pedals|parts|trailers?|cylcles|kickstand|accessor\w*|shoes|jersey|car rack)\b', re.I)
-DEALER_RX = re.compile(r'\d{2,} (other |high end |mid-level )*bikes|these .{0,20}bikes|high end .{0,20}bikes|\$\d+ ?(&|and) ?up', re.I)  # one shop reposts a multi-bike ad under many titles
+DEALER_RX = re.compile(r'\d{2,} (other |high end |mid-level )*bikes|these .{0,20}bikes|high end .{0,20}bikes|\$\d+ ?(&|and) ?up', re.I)
 OTHER_RX = re.compile(r'\b(cruiser|bmx|kids?|youth|child|folding|tandem|cargo|recumbent|trike|unicycle|fat ?bike)\b', re.I)
 SEARCH = ('https://sapi.craigslist.org/web/v8/postings/search/full?batch=4-0-360-0-0&cc=US&lang=en&searchPath=bia'
           '&postal=02139&search_distance=3&radius=3&max_price=%d' % MAX_PRICE)
@@ -39,10 +28,7 @@ BROKEN_RX = re.compile(r'needs? (some |a little |minor )?(work|repair|tlc|tune|f
                        r'for parts|parts only|not (working|rideable|ridable)|doesn.?t (work|shift|brake)|'
                        r'dry[- ]?rot|damaged|\bflat\b|\bproject\b|\bas[- ]is\b|\bbroken\b|\bseized\b|\brusted\b|\bbent\b|missing', re.I)
 SMALL_RX = re.compile(r'\b(xx?s|x-?small|extra small|small|kids?|youth|child|women.?s small|petite)\b|\b(12|14|16|20|24)(\"|\s?in(ch)?)\s?(wheel|tire)', re.I)
-RIDER_IN = 69                  # 5'9", 175 cm
-# Fit bands for a 5'9" rider (standard size charts: road 54-56 cm, hybrid seat tube 17-20 in or about 46-50 cm, letter M or M/L;
-# 5'9" sits between Trek FX's 17.5" and 20" frames).
-# Each band: (good low, good high, near low, near high); outside the near band the frame is small or large.
+RIDER_IN = 69
 FIT = {'road_cm': (53, 57, 52, 58), 'hybrid_cm': (46, 50, 44, 51), 'in': (17, 20, 16, 21), 'height_in': (67, 71, 65, 72)}
 LETTER_FIT = [(r'\b(xx?l|x-?large|extra large)\b', 'large'), (r'\bsmall\s*[-/]\s*med', 'near'), (r'\b(m/l|medium|med|\bm\b)\b', 'fit'),
               (r'\b(s/m|large|\bl\b)\b', 'near'), (r'\b(xx?s|x-?small|extra small|small|\bs\b)\b', 'small')]
@@ -58,7 +44,6 @@ HEIGHT_RX = re.compile(r"\b([56])\s?'\s?(\d{1,2})")
 SINGLE_RX = re.compile(r'single[- ]?speed|\bfixed[- ]?gear\b|\bfixie\b|\bfixed\b|\b1[- ]?speed\b|one[- ]speed|coaster brake|\bsingle gear', re.I)
 GEARS_RX = re.compile(r'\b([2-9]|[1-3]\d)[- ]?(speed|spd|gears?)\b|\b\d ?x ?\d{1,2}\b|derailleur|shifters?|shimano|sram|campagnolo|claris|sora|tiagra|105|ultegra|acera|altus|tourney|alivio|deore|sturmey|nexus|3[- ]speed hub', re.I)
 WEIGHT_RX = re.compile(r'\b(\d{2}(?:\.\d)?)\s?(?:lbs?|pounds)\b', re.I)
-# Lighter frames rank first: the material sets the base, a stated weight overrides it.
 MATERIAL = [('carbon', 4), ('titanium', 4), ('aluminum', 3), ('alloy', 3), ('chromoly', 2), ('cro-?mo', 2),
             ('reynolds', 2), ('columbus', 2), ('hi[- ]?ten', 0), ('steel', 1)]
 
@@ -75,7 +60,6 @@ def miles(a, b):
 
 
 def search():
-    """Return dicts (id, title, price, lat, lon, slug, sub) from Craigslist's search API."""
     d = json.loads(get(SEARCH))['data']
     base, locs = d['decode']['minPostingId'], d['decode']['locations']
     out = []
@@ -87,13 +71,11 @@ def search():
         sub = locs[li][2] if li and li < len(locs) and len(locs[li]) > 2 else ''
         out.append(dict(id=base + it[1], title=strs[-1], price=it[3], lat=float(geo[1]), lon=float(geo[2]),
                         slug=(tagged.get(6) or [''])[0], sub=sub, token=(tagged.get(13) or [''])[0],
-                        imgs=[re.sub(r'^\d+:', '', x) for x in (tagged.get(4) or [])]))   # '3:00v0v_cJGc_07K0ak' -> '00v0v_cJGc_07K0ak'
+                        imgs=[re.sub(r'^\d+:', '', x) for x in (tagged.get(4) or [])]))
     return out
 
 
 def page(b):
-    """Fetch a listing page; return (url, attributes dict, body text) or (None, {}, '')."""
-    # Listing pages moved to www.craigslist.org/view/d/SLUG/TOKEN (2026-11-08); the old boston.craigslist.org paths answer 404.
     for url in ['https://www.craigslist.org/view/d/%s/%s' % (b['slug'], b['token'])] if b['token'] else []:
         try:
             h = get(url)
@@ -127,7 +109,6 @@ def letter(w):
 
 
 def measured(s, hybrid):
-    """The fit read from a frame size in cm, a stated rider height, or a frame size in inches; None when s states none."""
     m = CM_RX.search(s)
     if m:
         v = int(m.group(1))
@@ -142,10 +123,6 @@ def measured(s, hybrid):
 
 
 def size_class(text, attrs, title=''):
-    """Fit for a 5'9" rider: 'fit', 'near', 'small', 'large', or 'unknown'.
-
-    The seller's frame-size field comes first (cm, rider height, inches, then a letter), then the title and description, where a
-    letter counts only beside "frame" or "size" ("medium frame", "size L"), since "small scratches" is no size."""
     norm = lambda x: re.sub(r'[\u201c\u201d\u2033]|\'\'', '"', x)
     field = norm(' '.join(v for k, v in attrs.items() if 'frame size' in k))
     text = norm(text)
@@ -153,7 +130,7 @@ def size_class(text, attrs, title=''):
     g = measured(field, hybrid) or letter(field) or measured(text, hybrid)
     if g:
         return g
-    m = re.search(r'\b(x-?large|xl|m/l|s/m|medium|large|small)\b', norm(title), re.I)  # a size word in the title is the size
+    m = re.search(r'\b(x-?large|xl|m/l|s/m|medium|large|small)\b', norm(title), re.I)
     if m:
         return letter(m.group(1).lower()) or 'unknown'
     m = TEXT_LETTER_RX.search(text)
@@ -165,7 +142,6 @@ def size_class(text, attrs, title=''):
 
 
 def wheel_class(text, attrs):
-    """'700c' (also 29" and 622 mm), '27' (630 mm), '650b' (also 27.5" and 584 mm), '26', 'kids' (24" and smaller), or 'unknown'."""
     s = attrs.get('wheel size', '') + ' ' + attrs.get('bicycle wheel size', '') + ' ' + text
     m = WHEEL_RX.search(s)
     if not m:
@@ -194,7 +170,6 @@ def lightness(text, attrs):
 
 
 def judge(b, url, attrs, body):
-    """Return (keep, reason, size, weight_lb, weight_note); the note also names the wheel size."""
     text = b['title'] + ' ' + body
     size = size_class(text, attrs, b['title'])
     wt, note = lightness(text, attrs)
@@ -241,13 +216,12 @@ def ensure(con):
     if 'body' not in [r[1] for r in con.execute('PRAGMA table_info(bikes)')]:
         con.execute('ALTER TABLE bikes ADD COLUMN body TEXT')
     if 'live' not in [r[1] for r in con.execute('PRAGMA table_info(bikes)')]:
-        con.execute('ALTER TABLE bikes ADD COLUMN live INTEGER')   # 1 while Craigslist's search still lists the posting
+        con.execute('ALTER TABLE bikes ADD COLUMN live INTEGER')
     if 'imgs' not in [r[1] for r in con.execute('PRAGMA table_info(bikes)')]:
-        con.execute('ALTER TABLE bikes ADD COLUMN imgs TEXT')   # JSON list of images.craigslist.org photo ids
+        con.execute('ALTER TABLE bikes ADD COLUMN imgs TEXT')
 
 
 def run(con, dry=False):
-    """Store new listings; return the number of new listings and a list of failures."""
     ensure(con)
     try:
         found = search()
@@ -255,14 +229,14 @@ def run(con, dry=False):
         return 0, ['craigslist_search:%s' % type(e).__name__]
     new = 0
     limit = int(sys.argv[sys.argv.index('--limit') + 1]) if '--limit' in sys.argv else 10 ** 6
-    if not dry:   # a kept listing whose title the not-a-bike rule now matches is dropped
+    if not dry:
         for i, t in con.execute('SELECT id, title FROM bikes WHERE keep=1').fetchall():
             if NOT_BIKE_RX.search(t):
                 con.execute("UPDATE bikes SET keep=0, reason='not a bike' WHERE id=?", (i,))
-    if not dry and found:   # a posting missing from the current search is gone or past the radius or price
+    if not dry and found:
         con.execute('UPDATE bikes SET live=0')
         con.executemany('UPDATE bikes SET live=1 WHERE id=?', [(x['id'],) for x in found])
-    if not dry:   # photos for listings stored before the imgs column existed, from the same search answer
+    if not dry:
         for b in found:
             con.execute('UPDATE bikes SET imgs=? WHERE id=? AND imgs IS NULL', (json.dumps(b['imgs']), b['id']))
     for b in found:
@@ -271,7 +245,7 @@ def run(con, dry=False):
         if b['price'] > MAX_PRICE or con.execute('SELECT 1 FROM bikes WHERE id=?', (b['id'],)).fetchone():
             continue
         if miles(HOME, (b['lat'], b['lon'])) > MAX_MI + 0.25:
-            continue  # the search API returns listings past its radius; those are skipped unstored and unfetched
+            continue
         if new:
             time.sleep(PAGE_GAP_S)
         url, attrs, body = page(b)

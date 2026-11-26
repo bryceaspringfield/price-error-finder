@@ -1,4 +1,3 @@
-// Price error finder: filters the deals in items.json in the browser; choices persist in localStorage and the URL hash.
 const $ = id => document.getElementById(id);
 const DEFAULT = { cats: ['Electronics', 'Travel'], err: false, disc: 0, unk: false, pmin: '', pmax: '', honor: 0, age: 7, seller: '', q: '', live: false, sort: 'score', dir: -1 };
 const FEEDS = { sd_price_error: 'Slickdeals', sd_pricing_error: 'Slickdeals', sd_glitch: 'Slickdeals', sd_frontpage: 'Slickdeals',
@@ -13,7 +12,7 @@ function load() {
     if (h) return Object.assign({}, DEFAULT, JSON.parse(decodeURIComponent(h)));
     const s = localStorage.getItem('pef');
     if (s) return Object.assign({}, DEFAULT, JSON.parse(s));
-  } catch (e) { /* a malformed saved state falls back to the defaults */ }
+  } catch (e) {  }
   return Object.assign({}, DEFAULT);
 }
 function save() {
@@ -28,7 +27,6 @@ const cls = x => x >= 0.5 ? 'hi' : x >= 0.25 ? 'md' : 'lo';
 const et = ts => new Date(ts * 1000).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// The cluster's check of the store's own page (verify.py): live, a higher price now, or not checked yet; gone deals are hidden.
 function check(it) {
   const when = it.vt ? ' at ' + et(it.vt) + ' ET' : '';
   if (it.v === 'active') return `<span class="hi" title="Store page showed this price${when}">live</span>`;

@@ -1,5 +1,3 @@
-"""Find the store page a deal post points to: pick the post's deal link from its HTML, follow redirects (without fetching the store
-page), and strip affiliate and tracking parameters."""
 import html
 import re
 import time
@@ -8,9 +6,8 @@ import urllib.request
 from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse, unquote
 
 UA = 'Mozilla/5.0 (X11; Linux x86_64) price-error-finder/0.2'
-GAP_S = 3          # seconds between redirect lookups, the same low rate as the feeds
+GAP_S = 3
 MAX_HOPS = 8
-# Hosts which only forward to a store; a redirect is followed while the URL sits on one of these.
 REDIRECTORS = re.compile(r'(^|\.)(slickdeals\.net|jdoqocy\.com|anrdoezrs\.net|tkqlhce\.com|dpbolvw\.net|kqzyfj\.com|'
                          r'redirectingat\.com|linksynergy\.com|amzn\.to|link\.amazon|howl\.me|shop-links\.co|prf\.hn|'
                          r'sjv\.io|pxf\.io|ojrq\.net|i\d+\.net|evyy\.net|go\.skimresources\.com|bit\.ly|tidd\.ly|'
@@ -36,7 +33,6 @@ def hrefs(raw):
 
 
 def candidate(feed, raw, link):
-    """The post's own link to the deal, or None when the feed's HTML has none."""
     hs = hrefs(raw)
     if feed.startswith('sd_'):
         return next((h for h in hs if 'slickdeals.net/click' in h), None)
@@ -57,7 +53,6 @@ BAD_IMG = re.compile(r'gravatar|emoji|smilies|pixel|1x1|feedburner|doubleclick|/
 
 
 def image(raw, link=''):
-    """The post's own photo: the feed's media element, else the first usable image in its HTML, else Amazon's picture for a product ASIN; '' when none."""
     m = re.search(r'<imgurl>([^<]+)</imgurl>', raw or '')
     cands = [html.unescape(m.group(1))] if m else []
     cands += [html.unescape(u) for u in re.findall(r'<img[^>]+?src=["\']([^"\']+)', html.unescape(raw or ''))]
@@ -70,7 +65,6 @@ def image(raw, link=''):
 
 
 def unwrap(url):
-    """A redirector URL which names its destination in a query parameter gives that destination directly."""
     for k, v in parse_qsl(urlparse(url).query):
         if k.lower() in WRAP_KEYS and re.match(r'https?(:|%3A)', v, re.I):
             return unquote(v) if '%3A' in v[:8].upper() else v
@@ -78,7 +72,6 @@ def unwrap(url):
 
 
 def clean(url):
-    """The store URL without affiliate and tracking parameters; an Amazon product becomes its /dp/ASIN page."""
     p = urlparse(url)
     host = p.netloc.lower()
     if 'amazon.' in host:
@@ -90,7 +83,6 @@ def clean(url):
 
 
 def resolve(url):
-    """Follow redirects while the URL sits on a redirector host and return the cleaned store URL, or None."""
     for _ in range(MAX_HOPS):
         if not url or not url.startswith('http'):
             return None
@@ -103,7 +95,7 @@ def resolve(url):
         time.sleep(GAP_S)
         try:
             r = OPENER.open(urllib.request.Request(url, headers={'User-Agent': UA}, method='GET'), timeout=20)
-            body = r.read(20000).decode('utf-8', 'replace')  # a 200 from a redirector forwards by script or meta refresh
+            body = r.read(20000).decode('utf-8', 'replace')
             m = re.search(r'(?:http-equiv=["\']refresh["\'][^>]*url=|location(?:\.href)?\s*=\s*["\']|window\.location\.replace\(["\'])'
                           r'([^"\'>]+)', body, re.I)
             url = urljoin(url, html.unescape(m.group(1))) if m else None
@@ -116,8 +108,6 @@ def resolve(url):
 
 
 def store_url(feed, raw, link):
-    """The store page, or the post's own outbound link, which forwards a visitor's browser to the store, when the redirect cannot be
-    followed from here (Slickdeals answers automated clients with a Cloudflare check, 403, on 2026-11-09)."""
     c = candidate(feed, raw, link)
     if not c:
         return None

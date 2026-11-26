@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Hourly price-error check: read public deal and fare feeds, score each new item, mail one digest.
-
-Usage: check.py [--probe] [--no-mail]
-  --probe    print each feed's HTTP status and item count, store nothing, mail nothing
-  --no-mail  store and score, print the digest to stdout instead of mailing it
-"""
 import concurrent.futures as cf
 import os
 import email.utils
@@ -27,33 +21,30 @@ ROOT = Path(__file__).resolve().parents[2]
 FEEDS = ROOT / '10_deals' / 'input' / 'feeds.tsv'
 DB = ROOT / '10_deals' / 'output' / 'items.sqlite'
 STATUS = ROOT / '10_deals' / 'output' / 'status.txt'
-MAIL_TO = (ROOT / '00_common' / 'input' / 'mail_to').read_text().strip()  # the recipient lives outside the repository
+MAIL_TO = (ROOT / '00_common' / 'input' / 'mail_to').read_text().strip()
 UA = 'linux:price-errors-digest:0.1 (personal hourly RSS reader)'
-DIGEST_HOUR = 8              # one digest a day, at the first hourly run at or after 08:00 ET
-MAX_AGE_H = 72               # items older than this at first sight are stored, never mailed
-MAX_ITEMS = 60               # rows in one digest
-MAX_RESOLVE = int(os.environ.get('PE_MAX_RESOLVE', 60))  # store-link lookups a run, 3 s apart, within the job's time limit
-RELINK_DAYS = 14             # items still in a feed and first seen this recently get their store link looked up
-HOST_GAP_S = 3               # pause between two feeds of one host
-HOST_GAP = {'www.reddit.com': 30}  # 2026-11-08: Reddit answered 429 to a second feed 3 s after the first
-ALERT_SCORE = 0.25           # discount x honor probability needed to alert
-ALERT_DISCOUNT = 0.70        # a deal this deep alerts with no error keyword
+DIGEST_HOUR = 8
+MAX_AGE_H = 72
+MAX_ITEMS = 60
+MAX_RESOLVE = int(os.environ.get('PE_MAX_RESOLVE', 60))
+RELINK_DAYS = 14
+HOST_GAP_S = 3
+HOST_GAP = {'www.reddit.com': 30}
+ALERT_SCORE = 0.25
+ALERT_DISCOUNT = 0.70
 
 ERROR_RX = re.compile(r'price[ -]?(error|mistake|glitch)|pricing (error|mistake|glitch)|error[ -]?(fare|price|pricing)|'
                       r'mistake[ -]?(fare|price)|\bglitch\b', re.I)
-HONORED_RX = re.compile(r'\b(honou?red|(order|it|mine) (has )?shipped|delivered|confirmed shipping|got mine)\b', re.I)  # bare "shipped" means shipping included
+HONORED_RX = re.compile(r'\b(honou?red|(order|it|mine) (has )?shipped|delivered|confirmed shipping|got mine)\b', re.I)
 CANCEL_RX = re.compile(r'\b(cancel+ed|cancel+ation|dead|expired|fixed|no longer)\b', re.I)
 PCT_RX = re.compile(r'(?:(\d{2,3})\s?% (?:off|savings|discount)|(?:save|down|-)\s?(\d{2,3}(?:\.\d+)?)\s?%)', re.I)
-SAVE_RX = re.compile(r'\$(\d+(?:\.\d{1,2})?) (?:savings|off list|low)\b', re.I)  # dealnews: "That's a $39 savings"
+SAVE_RX = re.compile(r'\$(\d+(?:\.\d{1,2})?) (?:savings|off list|low)\b', re.I)
 MONEY = r'\$\s?(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)'
 REF_RX = re.compile(r'(?:was|reg\.?|regular(?:ly)?|list|msrp|retail|orig(?:inal(?:ly)?)?|typically|usually|normally|from)'
                     r'\s*(?:price)?\s*:?\s*' + MONEY, re.I)
 PRICE_RX = re.compile(MONEY)
-TOFROM_RX = re.compile(r'to ' + MONEY + r' from ' + MONEY, re.I)  # camelcamelcamel: down 6.98% ($6.13) to $81.69 from $87.82
+TOFROM_RX = re.compile(r'to ' + MONEY + r' from ' + MONEY, re.I)
 
-# Prior probability that the seller honors a mistaken price, before the thread's own evidence. Priors set 2026-11-08
-# from the pattern deal forums report: airlines often ticket and honor fares bought directly, hotels and large US
-# retailers usually cancel, and a third-party marketplace seller rarely ships at a loss.
 SELLERS = [
     ('airline', 0.55, r'\b(airlines?|airways|delta|united|american airlines|alaska|jetblue|southwest|lufthansa|klm|'
                       r'air france|british airways|qatar|emirates|iberia|aer lingus|icelandair|tap|swiss|finnair|'
@@ -72,7 +63,7 @@ SELLERS = [
 SELLERS = [(n, p, re.compile(rx, re.I)) for n, p, rx in SELLERS]
 UNKNOWN_HONOR = 0.30
 FARE_RX = re.compile(r'\b(flights?|fares?|airfare|round[- ]?trip|one[- ]?way|nonstop)\b', re.I)
-TRAVEL_ERROR_DISCOUNT = 0.60   # an error fare with no reference price is assumed to be 60% below the usual fare
+TRAVEL_ERROR_DISCOUNT = 0.60
 
 
 def now_ts():
@@ -86,7 +77,7 @@ def fetch(url):
             return r.status, r.read()
     except urllib.error.HTTPError as e:
         return e.code, b''
-    except Exception as e:  # network errors are reported in the status line, never raised
+    except Exception as e:
         return type(e).__name__, b''
 
 
@@ -108,7 +99,6 @@ def parse_date(s):
 
 
 def parse_feed(body):
-    """Return (link, title, summary, published_ts, raw_summary_html) for each RSS item or Atom entry."""
     root = ET.fromstring(body)
     out = []
     for it in root.iter():
@@ -136,7 +126,6 @@ def money(s):
 
 
 def score(kind, title, summary, feed=''):
-    """Return (discount or None, honor probability, seller, error flag)."""
     text = title + ' ' + summary[:600]
     err = bool(ERROR_RX.search(title)) or (not feed.startswith('rd_') and bool(ERROR_RX.search(summary[:600])))
     disc = None
@@ -160,11 +149,10 @@ def score(kind, title, summary, feed=''):
         if sav > 0:
             disc = sav / (pmin + sav)
     seller, honor = 'unknown', UNKNOWN_HONOR
-    # Retail posts try the store names first, and take airline or hotel only from the title, since summaries mention travel in passing.
     order = SELLERS if kind == 'travel' else SELLERS[2:] + SELLERS[:2]
     for n, p, rx in order:
         if kind != 'travel' and n == 'airline' and not FARE_RX.search(title):
-            continue  # an airline name alone ("EcoFlow DELTA 3") is no fare
+            continue
         if rx.search(title if (kind != 'travel' and n in ('airline', 'hotel')) else text):
             seller, honor = n, p
             break
@@ -191,7 +179,6 @@ def load_feeds():
 
 
 def fetch_host(feeds):
-    # Feeds of one host run in sequence with a pause, since each host limits requests per address; hosts run in parallel.
     res = []
     for i, f in enumerate(feeds):
         if i:
@@ -205,7 +192,7 @@ def fetch_all(feeds):
     for f in feeds:
         by_host.setdefault(urllib.parse.urlparse(f['url']).netloc, []).append(f)
     out = []
-    with cf.ThreadPoolExecutor(max_workers=len(by_host)) as ex:  # one thread a host: I/O bound, 8 hosts on 2026-11-08
+    with cf.ThreadPoolExecutor(max_workers=len(by_host)) as ex:
         for r in ex.map(fetch_host, by_host.values()):
             out.extend(r)
     return out
@@ -219,9 +206,9 @@ def db():
       CREATE TABLE IF NOT EXISTS runs(ts REAL, feeds_ok INTEGER, feeds_failed TEXT, new_items INTEGER, mailed INTEGER);
       CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);''')
     if 'deal' not in [r[1] for r in con.execute('PRAGMA table_info(items)')]:
-        con.execute('ALTER TABLE items ADD COLUMN deal TEXT')  # the store page; '' once looked up without a result
+        con.execute('ALTER TABLE items ADD COLUMN deal TEXT')
     if 'img' not in [r[1] for r in con.execute('PRAGMA table_info(items)')]:
-        con.execute('ALTER TABLE items ADD COLUMN img TEXT')  # the post's own photo; '' when the feed has none
+        con.execute('ALTER TABLE items ADD COLUMN img TEXT')
     return con
 
 
@@ -241,7 +228,7 @@ def send_mail(subject, body):
 
 
 def main():
-    probe, no_mail = '--probe' in sys.argv, True   # 2026-11-10: the daily digest mail ended; the site lists the deals and bikes
+    probe, no_mail = '--probe' in sys.argv, True
     feeds = load_feeds()
     results = fetch_all(feeds)
     t = now_ts()
@@ -259,7 +246,7 @@ def main():
     if probe:
         return
     con = db()
-    if '--rescore' in sys.argv:  # recompute every item's scores after a rule change; a mailed item keeps its alert flag
+    if '--rescore' in sys.argv:
         rows = con.execute('SELECT link, feed, kind, title, summary, published, first_seen FROM items').fetchall()
         for link, feed, kind, title, summary, pub, fs in rows:
             disc, honor, seller, err = score(kind, title, summary, feed)
@@ -281,10 +268,9 @@ def main():
                     (link, f['name'], f['kind'], title, summary, pub, t, disc, honor, seller, int(err),
                      int(fresh and alert_worthy(disc, honor, err)), links.image(raw, link)))
         new += 1
-    for f, (link, title, summary, pub, raw) in parsed:   # photos for posts stored before the img column existed
+    for f, (link, title, summary, pub, raw) in parsed:
         con.execute('UPDATE items SET img=? WHERE link=? AND img IS NULL', (links.image(raw, link), link))
     con.commit()
-    # Store links, looked up one after another: nearly every lookup goes to slickdeals.net, whose per-address rate sets the pace.
     looked = 0
     for f, (link, title, summary, pub, raw) in parsed:
         if looked >= MAX_RESOLVE:

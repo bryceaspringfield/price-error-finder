@@ -1,23 +1,4 @@
 #!/usr/bin/env python3
-"""Check that each deal the site lists is still up on the store's own page (Bryce, 2026-11-09).
-
-For each deal the site publishes (first seen in the last 14 days, one product at one price), the job follows the post's link to the
-store page, reads the page, and writes one row of 10_deals/output/items.sqlite's `verify` table:
-
-- active:     the page loads and shows the deal price (or a lower one), with no "unavailable" or "sold out" notice
-- changed:    the page loads and shows a higher price; `price` holds the price seen
-- gone:       the page answers 404 or 410, or says the item is unavailable, sold out, or no longer offered
-- unverified: every cell of the grid drew a bot check or an error, or the page states no price; `note` says which
-- n/a:        the deal names no store page (a fare, a bank bonus, a forum post)
-
-A page is fetched through the egress pool (wb_gate, which paces each site and egress pair at the broker's limits and pauses a pair at
-its first refusal) and, on a refusal or bot check, again on the next cell of the /quality grid: another egress, then another TLS
-client (curl_cffi as Chrome, Safari, or Firefox, or plain HTTP with a Firefox User-Agent), on up to EGRESS_TRIES egresses. A refusal is recorded with
-ratelimit.record, and a bot check marks the egress blocked for that site. The order of clients per host is learned from the
-`verify_cells` table (successes first). Deals checked within RECHECK_H hours are skipped; a gone deal is not checked again.
-
-    verify.py [--limit N] [--host HOST] [--dry]
-"""
 import json, os, re, sqlite3, sys, threading, time, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -34,16 +15,14 @@ from curl_cffi import requests as creq            # noqa: E402
 DB = ROOT / '10_deals' / 'output' / 'items.sqlite'
 DAYS = 14
 RECHECK_H = 4
-EGRESS_TRIES = 3     # egresses a page gets, each with every client, before it stays unverified
-WORKERS = 32          # 2026-11-09: threads wait on the broker's pacing, not on the CPU; the broker's per-pair limits bind first
+EGRESS_TRIES = 3
+WORKERS = 32
 FF = 'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0'
-# Grid probe 2026-11-09 (20_verify/output/grid_*.tsv): Amazon answered curl_cffi as Chrome and plain HTTP 10 of 12 each, but Safari's
-# fingerprint drew its CAPTCHA page 8 of 12; dealnews, Ben's Bargains, Slickdeals, and The Flight Deal answered every client.
 CLIENTS = {'cffi_chrome': ('chrome', None), 'plain_ff_ua': (None, FF), 'cffi_firefox': ('firefox', None), 'cffi_safari': ('safari', None)}
 SOCIAL = re.compile(r'(^|\.)(facebook|twitter|x|instagram|whatsapp|t\.me|youtube|pinterest|linkedin|tiktok|reddit|google|apple|wp|gravatar|wordpress)\.(com|me|org)$', re.I)
 NO_STORE = re.compile(r'(^|\.)(reddit\.com|doctorofcredit\.com|theflightdeal\.com|fly4free\.com|albert\.com|getsavewise\.com)$')
 from verify_parse import BOT_RX, CHALLENGE_URL, POST_HOSTS, blocked, judge, redirect_target   # noqa: E402
-DB_LOCK = threading.RLock()   # one connection serves every thread; sqlite3 needs the calls serialized
+DB_LOCK = threading.RLock()
 
 
 def ensure(con):
@@ -53,7 +32,6 @@ def ensure(con):
 
 
 def targets(con, host=None):
-    """The deals export_site.py publishes, with the URL to check: (link, url, deal price)."""
     since = time.time() - DAYS * 86400
     done = {l: (s, c) for l, s, c in con.execute('SELECT link, status, checked FROM verify')}
     out = []
@@ -85,8 +63,6 @@ def note_cell(con, host, client, ok):
 
 
 def fetch(con, url, data=None):
-    """Fetch through the grid, following script and meta-refresh redirects (dealnews forwards with location.replace); return
-    (status, final url, text, egress, client, tries), or (None, url, note, '', '', tries) when every cell failed."""
     tries = 0
     for _ in range(5):
         res = fetch1(con, url, data)
@@ -103,12 +79,8 @@ def fetch(con, url, data=None):
 
 
 def fetch1(con, url, data=None):
-    """One page through the grid: the broker grants an egress, and every client tries on that egress before the next egress.
-    A site often refuses one TLS fingerprint and answers another on the same address (Slickdeals' click links refused curl_cffi's
-    Chrome and answered its Safari, 2026-11-09), so an egress is reported blocked for the site only once every client has drawn a
-    challenge there; a 429 or 503 is reported as such (the broker pauses the pair), and any other refusal as its plain status."""
     host = urllib.parse.urlsplit(url).hostname or ''
-    cell = host + ('/click' if '/click' in urllib.parse.urlsplit(url).path else '')   # click links take other clients than pages
+    cell = host + ('/click' if '/click' in urllib.parse.urlsplit(url).path else '')
     route = host + ('/click' if '/click' in url else '/page')
     order = client_order(con, cell)
     last, tries = 'no answer', 0
@@ -117,7 +89,7 @@ def fetch1(con, url, data=None):
         for client in order:
             imp, ua = CLIENTS[client]
             t0 = time.time()
-            with wb_gate.gate(url, route=route, egress=addr) as g:   # addr None: the pool picks; then the same egress for each client
+            with wb_gate.gate(url, route=route, egress=addr) as g:
                 t1 = time.time()
                 if addr is None:
                     addr, px = g.egress, (g.proxy or None)
@@ -131,7 +103,7 @@ def fetch1(con, url, data=None):
                 except Exception as e:
                     g.done('timeout' if 'imeout' in type(e).__name__ else 'error')
                     last = 'error %s' % type(e).__name__
-                    break                      # a dead tunnel: the next egress
+                    break
                 if os.environ.get('VERIFY_TRACE'):
                     print('  trace %s %s %d wait %.1fs fetch %.1fs %s' % (client, addr, r.status_code, t1 - t0, time.time() - t1, r.url[:70]), flush=True)
                 if not blocked(r.status_code, r.url, text):
@@ -143,19 +115,18 @@ def fetch1(con, url, data=None):
                 if r.status_code in (429, 503):
                     g.done(r.status_code)
                 elif challenge and challenged == len(order):
-                    g.done('blocked')          # every client drew the challenge on this egress
+                    g.done('blocked')
                 else:
                     g.done(r.status_code if r.status_code != 200 else 'challenge')
                 record(host, r.status_code, note='price_errors verify, %s via %s' % (client, addr or 'node'))
                 note_cell(con, cell, client, False)
                 last = 'bot check or refusal %d (%s)' % (r.status_code, client)
                 if r.status_code in (429, 503):
-                    break                      # the site's rate refusal: the broker pauses this pair; the next egress
+                    break
     return None, url, last, '', '', tries
 
 
 def store_link(con, url):
-    """The store page a post or click link leads to: (store url, None) or (None, note), with the fetch's egress, client, and tries."""
     host = (urllib.parse.urlsplit(url).hostname or '').lower()
     m = re.search(r'camelcamelcamel\.com/product/([A-Z0-9]{10})', url)
     if m:
@@ -174,7 +145,7 @@ def store_link(con, url):
         return ('POST https://coupons.bensbargains.com/redirects/clickTrack ' + html_unescape(m.group(1))), None
     if host.endswith('dansdeals.com'):
         st, final, text, *_ = fetch(con, url)
-        body = text[text.find('class="td-post-content'):][:6000] if 'class="td-post-content' in (text or '') else ''   # the post's own text; the sidebar links other deals
+        body = text[text.find('class="td-post-content'):][:6000] if 'class="td-post-content' in (text or '') else ''
         c = next((h for h in links.hrefs(body) if h.startswith('http') and not SOCIAL.search(urllib.parse.urlsplit(h).netloc)
                   and 'dansdeals.com' not in h and not re.search(r'\.(jpg|png|webp|gif|css|js)(\?|$)', h, re.I)
                   and (links.REDIRECTORS.search(urllib.parse.urlsplit(h).netloc) or re.search(r'amazon\.|walmart\.|target\.|bestbuy\.|ebay\.|'
@@ -193,7 +164,7 @@ def check(con, link, url, deal):
         prev = con.execute('SELECT url FROM verify WHERE link=?', (link,)).fetchone()
     if prev and prev[0] and not POST_HOSTS.search((urllib.parse.urlsplit(prev[0]).hostname or '').lower()) \
             and not links.REDIRECTORS.search((urllib.parse.urlsplit(prev[0]).hostname or '').lower()):
-        url = prev[0]          # the store page found on an earlier check; the post and click links are not fetched again
+        url = prev[0]
     host = (urllib.parse.urlsplit(url).hostname or '').lower()
     if NO_STORE.search(host):
         return link, url, 'n/a', None, '', '', 0, 'no store page'

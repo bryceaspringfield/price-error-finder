@@ -1,11 +1,9 @@
-"""Read a deal post's own price and usual price, and tell a single-product post from a sale, roundup, or promotion."""
 import re
 
 MONEY = r'\$\s?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)'
 PRICE_RX = re.compile(MONEY)
 CENTS_RX = re.compile(r'\b(\d{1,2}) cents\b', re.I)
 TOFROM_RX = re.compile(r'to ' + MONEY + r' from ' + MONEY, re.I)
-# A price right after one of these words is a usual price, a coupon amount, or a spending threshold, never the deal's price.
 NOT_PRICE_BEFORE = re.compile(r'(was|reg\.?|regular(ly)?|list|msrp|retail|orig\w*|from|save|saving|off|spend|get|over|'
                               r'on|orders?|of|extra|plus|\+|cash|credit|reward|bonus)\s*:?\s*$', re.I)
 USUAL_RX = re.compile(r'(?:was|reg\.?|regular(?:ly)?|list|msrp|retail|orig(?:inal(?:ly)?)?|typically|usually|normally)\s*'
@@ -17,7 +15,6 @@ MULTI_RX = re.compile(r'\bup to \d+ ?%|\bsale\b|\bdeals\b|& more|and more|\bsite
                       r'\bbuy \d+,? get\b|\bvarious (styles|items|brands)\b|\bbrands\b|\bstores?\b', re.I)
 
 
-# Usual prices stated in a post's body: a pre-coupon price, an earlier selling price, or a list price.
 BODY_USUAL_RX = re.compile(r'(?:for|at|is) ' + MONEY + r' ?(?:after [^-=]{0,40})?(?:-|minus) ?(?:\$[\d.]+|\d+ ?%) off'
                            r'|(?:was|were|been) (?:selling|priced|listed) (?:for|at) ?' + MONEY + r'|'
                            r'(?:regularly|normally|usually|typically|originally|list price|list|msrp|retail price|retails for|compare at|reg\.?)'
@@ -31,7 +28,6 @@ def money(s):
 
 
 def prices(title, summary=''):
-    """The deal's price, read from the title, and the usual price stated in the title or else the post's body, either None."""
     tf = TOFROM_RX.search(title)
     if tf:
         return money(tf.group(1)), money(tf.group(2))
@@ -62,5 +58,4 @@ def prices(title, summary=''):
 
 
 def single_product(title, price):
-    """True for a post about one product (one item, one fare) at one price."""
-    return price is not None and not MULTI_RX.search(re.sub(r'\([^)]*\)', ' ', title))  # "($0.49 Sale)" is one product's sale price
+    return price is not None and not MULTI_RX.search(re.sub(r'\([^)]*\)', ' ', title))

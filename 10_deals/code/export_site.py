@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Write the site's data file (99_overall/writeup/site/items.json) from 10_deals/output/items.sqlite: every deal first seen in the last 14 days, with its
-category, and publish the site folder to its GitHub repository when the data changed.
-
-Usage: export_site.py [--no-push]
-"""
 import base64
 import json
 import re
@@ -20,8 +15,8 @@ from product import prices, single_product  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 DB = ROOT / '10_deals' / 'output' / 'items.sqlite'
 SITE = ROOT / '99_overall' / 'writeup' / 'site'
-REPO = ROOT / '99_overall' / 'output' / 'site_repo'                       # the Pages repository's clone; data/ stays out of the code repository
-REMOTE = 'https://github.com/bryceaspringfield/price-error-finder.git'  # public GitHub Pages site
+REPO = ROOT / '99_overall' / 'output' / 'site_repo'
+REMOTE = 'https://github.com/bryceaspringfield/price-error-finder.git'
 DAYS = 14
 
 
@@ -30,7 +25,7 @@ def export():
     since = time.time() - DAYS * 86400
     rows = con.execute('''SELECT link, feed, kind, title, summary, published, first_seen, discount, honor, seller, error, deal, img FROM items
                           WHERE first_seen >= ? ORDER BY COALESCE(published, first_seen) DESC''', (since,)).fetchall()
-    try:   # each deal's check on the store's own page (20_verify/code/verify.py)
+    try:
         checks = {l: (st, pr, u, t) for l, st, pr, u, t in con.execute('SELECT link, status, price, url, checked FROM verify')}
     except sqlite3.OperationalError:
         checks = {}
@@ -38,27 +33,27 @@ def export():
     for link, feed, kind, title, summary, pub, seen, disc, honor, seller, err, deal, img in rows:
         price, usual = prices(title, summary)
         if not single_product(title, price):
-            dropped += 1  # the site lists single products with a price; sales, roundups, and promotions stay out
+            dropped += 1
             continue
         if usual:
-            disc = 1 - price / usual          # the post's own two prices decide the discount when both are stated
+            disc = 1 - price / usual
         elif disc is not None and 0 < disc < 1:
-            usual = round(price / (1 - disc), 2)  # a stated percentage off gives the usual price
+            usual = round(price / (1 - disc), 2)
         items.append({'t': title[:220], 'u': deal or link, 'src': link, 'f': feed, 'c': category(title, kind, feed), 'pr': price, 'was': usual,
                       'd': None if disc is None else round(disc, 3),
                       'h': round(honor, 2), 's': seller, 'e': int(err), 'p': int(pub or seen)})
         am = re.search(r'/dp/([A-Z0-9]{10})', deal or '')
-        if img or am:   # the post's photo, else Amazon's picture of the product the deal links to
+        if img or am:
             items[-1]['i'] = img or 'https://m.media-amazon.com/images/P/%s.01._SX300_.jpg' % am.group(1)
         v = checks.get(link)
-        if v:   # a deal the store's own page shows gone is no longer listed
+        if v:
             if v[0] == 'gone':
                 items.pop()
-                continue   # v: active, changed, gone, unverified, or n/a; vp: the price the store page showed; vu: the store page; vt: when
+                continue
             items[-1].update({'v': v[0], 'vp': v[1], 'vu': v[2] if v[2] and v[2].startswith('http') else None, 'vt': int(v[3] or 0)})
     data = {'built': int(time.time()), 'days': DAYS, 'categories': NAMES, 'items': items}
     (SITE / 'items.json').write_text(json.dumps(data, separators=(',', ':')))
-    try:   # the used-bike listings (bikes.py), for the unlisted page bikes.html
+    try:
         bikes = [{'u': u, 't': (ti or '')[:200], 'p': pr, 'd': d, 'c': c or '', 's': s or '', 'w': w or '', 'k': int(k or 0), 'r': r or '', 'f': int(f or 0), 'i': json.loads(im or '[]')[:6]}
                  for u, ti, pr, d, c, s, w, k, r, f, im in con.execute(
                      'SELECT url, title, price, dist_mi, condition, size, weight_note, keep, reason, first_seen, imgs FROM bikes WHERE live=1 ORDER BY first_seen DESC')]
@@ -90,7 +85,7 @@ def publish():
         return 'unchanged'
     amend = ['--amend'] if git('rev-parse', '-q', '--verify', 'HEAD', check=False).returncode == 0 else []
     git('commit', '-q', *amend, '-m', 'Data as of %s' % time.strftime('%Y-%m-%d %H:%M'))
-    r = git('push', '-q', '-f', 'origin', 'main', check=False)  # one amended commit, so hourly data files never pile up in history
+    r = git('push', '-q', '-f', 'origin', 'main', check=False)
     return 'pushed' if r.returncode == 0 else 'push failed: ' + r.stderr.strip()[-200:]
 
 

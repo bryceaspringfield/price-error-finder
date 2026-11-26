@@ -1,4 +1,3 @@
-"""Assign each deal a category from its title (and the feed's kind), by keyword rules; the first matching rule wins."""
 import re
 
 RULES = [
@@ -43,6 +42,6 @@ def category(title, kind='', feed=''):
     for name, rx in RULES:
         if rx.search(title):
             return name
-    if feed == 'ccc_top_drops' or re.search(r' - down \d', title):  # camelcamelcamel's top drops are mostly books
+    if feed == 'ccc_top_drops' or re.search(r' - down \d', title):
         return 'Books'
     return 'Other'

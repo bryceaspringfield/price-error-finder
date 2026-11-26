@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""The headless-Chrome cell of the /quality grid, for the deals verify.py left unverified because every curl cell drew a refusal or
-a bot check (e.g., Adidas's Akamai check, eBay's splashui page). Runs in the browser environment.
-
-Each page loads in headless Chromium through an egress the broker grants (wb_gate paces each site and egress pair), with images,
-media, and fonts cut and the page's own scripts left to run, waits for the network to settle, and is graded by verify_parse.judge.
-A page still showing a challenge is left unverified with the note "bot check in headless Chrome"; the job never solves a CAPTCHA.
-
-    verify_browser.py [--limit N] [--dry]
-"""
 import os, sqlite3, sys, time, urllib.parse
 from pathlib import Path
 
@@ -19,7 +10,7 @@ from verify_parse import blocked, judge                    # noqa: E402
 from playwright.sync_api import sync_playwright           # noqa: E402
 
 DB = ROOT / '10_deals' / 'output' / 'items.sqlite'
-TRIES = 3          # egresses a page gets in the browser before it stays unverified
+TRIES = 3
 CUT = {'image', 'media', 'font'}
 
 

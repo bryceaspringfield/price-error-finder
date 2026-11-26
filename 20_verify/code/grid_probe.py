@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Measure which egress, client, and User-Agent each deal host answers (the /quality grid for a blocked site, 2026-10-16).
-
-Fetches a few sample deal links per host on each cell, paced through wb_gate (3 s apart and 1 in flight an address per host), and
-writes 20_verify/output/grid_<date>.tsv: host, url, egress, client, status, final host, bytes, bot check seen, price seen.
-"""
 import csv, glob, json, os, re, sys, time, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, '/home/baspring/.claude/skills/efficiency')
@@ -11,7 +6,7 @@ import wb_gate
 from curl_cffi import requests as creq
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-EGRESSES = ['', 'oci1', 'proton4', 'warp1', 'laptop_proton1', 'work_mit']   # '' is the node's own NAT address
+EGRESSES = ['', 'oci1', 'proton4', 'warp1', 'laptop_proton1', 'work_mit']
 FF = 'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0'
 CLIENTS = [('curl_ff_ua', None, FF), ('cffi_chrome', 'chrome', None), ('cffi_safari', 'safari', None)]
 BOT_RX = re.compile(r'just a moment|cf-chl|challenge-platform|captcha|robot check|are you a human|access denied|px-captcha|datadome|perimeterx', re.I)
