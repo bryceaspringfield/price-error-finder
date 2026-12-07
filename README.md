@@ -35,3 +35,9 @@ python3 -m http.server --bind 127.0.0.1 --directory 99_overall/writeup/site
 - Slickdeals, Reddit, retailer deal feeds, and fare trackers supply deal posts. [Feed list](10_deals/input/feeds.tsv)
 - Store pages supply price and availability checks. Craigslist supplies bike listings.
 - The checked-in Slurm jobs schedule the next run for 07:00 ET when the host uses ET. GitHub Pages serves the export.
+
+## License
+
+- [PolyForm Noncommercial 1.0.0](LICENSE.md): people, nonprofits, schools, public research, and government bodies may use, copy, change, and share it; commercial use is not allowed.
+- Credit is appreciated but not required.
+- The license covers this repository's code. Data gathered from other sites stays with its sources.
